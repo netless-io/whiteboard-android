@@ -95,6 +95,12 @@ public class ReleaseE2EActivity extends Activity {
         config.getSlideAppOptions().setEnableGlobalClick(false);
         config.getSlideAppOptions().setSyncEventQueuePolicy(SlideSyncEventQueuePolicy.LatestPendingRender);
         sdk = new WhiteSdk(view, this, config, new CommonCallback() {
+            @Override public void onInitializationStateChange(com.herewhite.sdk.domain.InitializationStateChangeEvent event) {
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("event", event);
+                payload.put("mainThread", Looper.myLooper() == Looper.getMainLooper());
+                publish("initialization-" + event.eventId, payload);
+            }
             @Override public void onPreloadStateChange(WhitePreloadResult result) {
                 preloadCallbacks++;
                 Map<String, Object> payload = new LinkedHashMap<>();

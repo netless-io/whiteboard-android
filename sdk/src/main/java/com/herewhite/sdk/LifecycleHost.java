@@ -344,6 +344,13 @@ public final class LifecycleHost {
         List<OnReturnValue<String>> callbacks = closing; closing = null;
         if (callbacks != null) for (OnReturnValue<String> callback : callbacks) callback.onValue(value);
     }
+    public synchronized boolean acceptsInitializationEvent(Object input) {
+        if (!("joining".equals(state) || "active".equals(state)) || unwrap(input, true) == REJECTED) return false;
+        try {
+            JSONObject envelope = input instanceof JSONObject ? (JSONObject) input : new JSONObject(String.valueOf(input));
+            return envelope.getJSONObject("scope").getLong("generation") > 0;
+        } catch (Exception error) { return false; }
+    }
     public synchronized Object unwrap(Object input, boolean event) {
         try {
             JSONObject envelope = input instanceof JSONObject ? (JSONObject) input : new JSONObject(String.valueOf(input));

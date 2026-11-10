@@ -14,6 +14,9 @@ import org.json.JSONObject;
  * @since 2.9.13
  */
 public interface CommonCallback {
+    /** Initialization source events T1-T5; delivered on the main thread. */
+    default void onInitializationStateChange(com.herewhite.sdk.domain.InitializationStateChangeEvent event) {}
+
     /** Once per SDK preparation batch. Optional preload failures report warn and do not gate joinRoom. */
     default void onPreloadStateChange(com.herewhite.sdk.domain.WhitePreloadResult result) {}
 

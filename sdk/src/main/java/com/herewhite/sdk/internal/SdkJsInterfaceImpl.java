@@ -179,6 +179,24 @@ public class SdkJsInterfaceImpl {
     }
 
     @JavascriptInterface
+    public void initializationStateChange(Object input) {
+        if (lifecycle == null || !lifecycle.acceptsInitializationEvent(input)) return;
+        final Object value = lifecycle.unwrap(input, true);
+        final JSONObject json = convertToJsonOrNull(value);
+        final CommonCallback listener = commonCallback;
+        if (json == null || listener == null) return;
+        final com.herewhite.sdk.domain.InitializationStateChangeEvent event;
+        try { event = new com.herewhite.sdk.domain.InitializationStateChangeEvent(json,
+                android.os.SystemClock.elapsedRealtimeNanos() / 1000000.0); }
+        catch (IllegalArgumentException error) { return; }
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            if (commonCallback != listener || !lifecycle.acceptsInitializationEvent(input)) return;
+            try { listener.onInitializationStateChange(event); }
+            catch (RuntimeException error) { Logger.error("WhiteSDK initialization callback failed", error); }
+        });
+    }
+
+    @JavascriptInterface
     public void logger(Object input) {
         Object scopedArgs = input;
         if (lifecycle != null) { scopedArgs = lifecycle.unwrap(input, true); if (scopedArgs == LifecycleHost.REJECTED) { return; } }
