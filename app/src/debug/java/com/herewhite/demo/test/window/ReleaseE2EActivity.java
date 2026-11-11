@@ -30,6 +30,7 @@ public class ReleaseE2EActivity extends Activity {
     private Room room;
     private JsonObject credentials;
     private int preloadCallbacks;
+    private int applianceCallbacks;
     private boolean destroyed;
     private Intent configurationIntent;
 
@@ -95,6 +96,11 @@ public class ReleaseE2EActivity extends Activity {
         config.getSlideAppOptions().setEnableGlobalClick(false);
         config.getSlideAppOptions().setSyncEventQueuePolicy(SlideSyncEventQueuePolicy.LatestPendingRender);
         sdk = new WhiteSdk(view, this, config, new CommonCallback() {
+            @Override public void onApplianceInitLoadingChange(ApplianceInitLoadingChangeEvent event) {
+                view.post(() -> {
+                    if (!destroyed) publish("appliance-" + (++applianceCallbacks), event);
+                });
+            }
             @Override public void onInitializationStateChange(com.herewhite.sdk.domain.InitializationStateChangeEvent event) {
                 Map<String, Object> payload = new LinkedHashMap<>();
                 payload.put("event", event);
