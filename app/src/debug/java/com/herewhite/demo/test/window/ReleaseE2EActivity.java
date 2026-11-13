@@ -31,6 +31,7 @@ public class ReleaseE2EActivity extends Activity {
     private JsonObject credentials;
     private int preloadCallbacks;
     private int applianceCallbacks;
+    private int initializationCallbacks;
     private boolean destroyed;
     private Intent configurationIntent;
 
@@ -101,11 +102,11 @@ public class ReleaseE2EActivity extends Activity {
                     if (!destroyed) publish("appliance-" + (++applianceCallbacks), event);
                 });
             }
-            @Override public void onInitializationStateChange(com.herewhite.sdk.domain.InitializationStateChangeEvent event) {
+            @Override public void onRoomInitializationProgress(com.herewhite.sdk.domain.RoomInitializationProgressEvent event) {
                 Map<String, Object> payload = new LinkedHashMap<>();
                 payload.put("event", event);
                 payload.put("mainThread", Looper.myLooper() == Looper.getMainLooper());
-                publish("initialization-" + event.eventId, payload);
+                publish("initialization-" + (++initializationCallbacks), payload);
             }
             @Override public void onPreloadStateChange(WhitePreloadResult result) {
                 preloadCallbacks++;

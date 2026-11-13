@@ -427,6 +427,7 @@ public class WhiteSdk {
 
             roomParams.addNativeTag("traceId", UUID.randomUUID().toString());
             roomParams.addNativeTag("time", sdf.format(new Date()));
+            roomParams.addNativeTag("initializationStartMs", Long.toString(System.currentTimeMillis()));
         } catch (Exception ignored) {}
     }
 
