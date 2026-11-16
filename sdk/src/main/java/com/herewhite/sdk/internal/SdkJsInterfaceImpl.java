@@ -265,7 +265,10 @@ public class SdkJsInterfaceImpl {
             String errorType = jsonObject.optString("errorType");
             String errorMsg = jsonObject.optString("errorMsg");
             String slideId = jsonObject.optString("slideId");
-            int slideIndex = jsonObject.optInt("slideIndex");
+            Object rawIndex = jsonObject.opt("slideIndex");
+            double numericIndex = rawIndex instanceof Number ? ((Number) rawIndex).doubleValue() : -1;
+            int slideIndex = numericIndex >= 0 && numericIndex <= Integer.MAX_VALUE
+                    && numericIndex == Math.floor(numericIndex) ? (int) numericIndex : -1;
             if (slideListener != null) {
                 slideListener.onSlideError(convertToSlideErrorType(errorType), errorMsg, slideId, slideIndex);
             }
