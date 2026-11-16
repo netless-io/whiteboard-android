@@ -167,7 +167,8 @@ public class ReleaseE2EActivity extends Activity {
                 params.setDisableCameraTransform(false);
                 params.setUndoCacheScenesCount(32);
                 params.setWindowParams(new WindowParams().setForceMaximized(true)
-                        .setLazySetupInMaximizedMode(true).setMaxCachedAppsInMaximizedMode(4)
+                        .setLazySetupInMaximizedMode(configurationIntent.getBooleanExtra("lazySetup", true))
+                        .setMaxCachedAppsInMaximizedMode(4)
                         .setOriginSize(new WindowOriginSize(1280, 720)));
                 Map<String, Object> start = new LinkedHashMap<>();
                 start.put("event", "joinStart"); start.put("elapsedMs", SystemClock.elapsedRealtime());
