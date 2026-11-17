@@ -1,3 +1,8 @@
+## Unreleased
+
+- Expose all 34 serializable Slide AppOptions, adding 19 nullable options and a typed fixed CSS-pixel frame size; preserve omitted values, false and valid zero values.
+- Source API change only: the bundled app-slide remains 0.2.109. The eight PR #83 options require a future upstream package containing that PR and rebuilt embedded Bridge assets.
+
 ## [2.16.137] - 2026-11-12
 
 - Fix stale room ownership after host destruction and preserve internal leave-before-join replacement for live hosts.
