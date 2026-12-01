@@ -2,6 +2,7 @@ package com.herewhite.sdk;
 
 import com.google.gson.annotations.SerializedName;
 import com.herewhite.sdk.domain.AppliancePluginOptions;
+import com.herewhite.sdk.domain.ActionQueueOptions;
 import com.herewhite.sdk.domain.CameraBound;
 import com.herewhite.sdk.domain.MemberInformation;
 import com.herewhite.sdk.domain.Region;
@@ -73,6 +74,12 @@ public class RoomParams extends WhiteObject {
      * 白板增强插件参数。
      */
     private AppliancePluginOptions appliancePluginOptions;
+
+    private ActionQueueOptions actionQueue;
+
+    /** Configure upload scheduling before joining; null preserves legacy behavior. */
+    public void setActionQueue(ActionQueueOptions options) { actionQueue = options; }
+    public ActionQueueOptions getActionQueue() { return actionQueue; }
 
     /**
      * 是否禁止初始化时的回调

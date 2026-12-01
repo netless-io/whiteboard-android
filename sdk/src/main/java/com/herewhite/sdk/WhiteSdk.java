@@ -55,7 +55,7 @@ import wendu.dsbridge.special.OnReturnValue;
  * `WhiteSdk` 类。
  */
 public class WhiteSdk {
-    private final static String SDK_VERSION = "2.16.137";
+    private final static String SDK_VERSION = "2.16.138";
 
     private final static Gson gson = new Gson();
     private static AudioMixerBridge sAudioMixerBridge;
@@ -360,10 +360,13 @@ public class WhiteSdk {
      * - 如果方法调用失败，则返回错误信息。
      */
     public void joinRoom(final RoomParams roomParams, final RoomListener roomListener, final Promise<Room> roomPromise) {
+        final long initializationStartMs = System.currentTimeMillis();
         if (roomParams == null || roomParams.getUuid() == null || roomParams.getUuid().isEmpty() || roomParams.getRoomToken() == null || roomParams.getRoomToken().isEmpty() || gson.toJsonTree(roomParams).getAsJsonObject().get("uid") == null || gson.toJsonTree(roomParams).getAsJsonObject().get("uid").getAsString().isEmpty()) {
             roomPromise.catchEx(new SDKError("InvalidJoinParameters")); return;
         }
         final RoomParams parameters = Utils.deepCopy(roomParams, RoomParams.class);
+        // Retain this call's start across asynchronous document/setup and owner waits.
+        addNativeTags(parameters, initializationStartMs);
         String identity = gson.toJson(new Object[]{gson.toJsonTree(initializationConfig).getAsJsonObject().get("appIdentifier"), parameters.getUuid(), gson.toJsonTree(parameters).getAsJsonObject().get("uid")});
         lifecycle.replace(identity, new Object[]{initializationConfig}, gson.toJsonTree(parameters).getAsJsonObject().get("timeout").getAsLong(), this::bindCallbacks,
                 generation -> joinRoomAfterReplacement(parameters, roomListener, roomPromise, generation), roomPromise::catchEx);
@@ -383,8 +386,6 @@ public class WhiteSdk {
             }
         });
 
-        addNativeTags(roomParams);
-        
         checkJsBridgeHealth();
 
         try {
@@ -421,13 +422,13 @@ public class WhiteSdk {
      */
     public void leaveRoom(Promise<Object> promise) { lifecycle.leave(promise); }
 
-    private void addNativeTags(RoomParams roomParams) {
+    private void addNativeTags(RoomParams roomParams, long initializationStartMs) {
         try {
             SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
 
             roomParams.addNativeTag("traceId", UUID.randomUUID().toString());
             roomParams.addNativeTag("time", sdf.format(new Date()));
-            roomParams.addNativeTag("initializationStartMs", Long.toString(System.currentTimeMillis()));
+            roomParams.addNativeTag("initializationStartMs", Long.toString(initializationStartMs));
         } catch (Exception ignored) {}
     }
 
@@ -901,7 +902,7 @@ public class WhiteSdk {
      * @param slideId 使用错误消息里告知的 slideId
      */
     public void recoverSlide(String slideId) {
-        bridge.evaluateJavascript("window.postMessage({'type': \"@slide/_recover_\",'recoverBy': \"reloadCurrentPage\",'slideId': \"" + slideId + "\"});");
+        bridge.evaluateJavascript("window.postMessage({'type': \"@slide/_recover_\",'recoverBy': \"reloadCurrentPage\",'slideId': \"" + slideId + "\", 'payload': {}});");
     }
 
     public static void prepareWhiteConnection(Context context, ConnectionPrepareParam param) {
