@@ -846,7 +846,7 @@ public class WhiteSdk {
      * @param volume
      */
     public void updateSlideVolume(float volume) {
-        bridge.evaluateJavascript("window.postMessage({'type': \"@slide/_update_volume_\",'volume': " + volume + "});");
+        bridge.evaluateJavascript("window.postMessage({'type': \"@slide/_update_volume_\",'volume': " + volume + "}, '*');");
     }
 
     /**
@@ -855,19 +855,23 @@ public class WhiteSdk {
      * @param promise 成功返回音量信息，失败返回错误信息
      */
     public void getSlideVolume(Promise<Double> promise) {
-        sdkJsInterface.setPostMessageCallback(jsonObject -> {
-            try {
-                String type = jsonObject.optString("type");
-                if ("@slide/_report_volume_".equals(type)) {
-                    sdkJsInterface.setPostMessageCallback(null);
-                    promise.then(jsonObject.getDouble("volume"));
+        callSdkJsonMethod("sdk.getSlideVolume", new Promise<JSONObject>() {
+            @Override
+            public void then(JSONObject reply) {
+                Object value = reply.opt("volume");
+                if (value instanceof Number) {
+                    double volume = ((Number) value).doubleValue();
+                    if (volume >= 0 && volume <= 1) {
+                        promise.then(volume);
+                        return;
+                    }
                 }
-            } catch (Exception e) {
-                sdkJsInterface.setPostMessageCallback(null);
-                promise.catchEx(SDKError.parseError(jsonObject));
+                promise.catchEx(new SDKError("InvalidSlideVolume"));
             }
+
+            @Override
+            public void catchEx(SDKError error) { promise.catchEx(error); }
         });
-        bridge.evaluateJavascript("window.postMessage({'type': \"@slide/_get_volume_\"});");
     }
 
     /**
@@ -902,7 +906,7 @@ public class WhiteSdk {
      * @param slideId 使用错误消息里告知的 slideId
      */
     public void recoverSlide(String slideId) {
-        bridge.evaluateJavascript("window.postMessage({'type': \"@slide/_recover_\",'recoverBy': \"reloadCurrentPage\",'slideId': \"" + slideId + "\", 'payload': {}});");
+        bridge.evaluateJavascript("window.postMessage({'type': \"@slide/_recover_\",'recoverBy': \"reloadCurrentPage\",'slideId': \"" + slideId + "\", 'payload': {}}, '*');");
     }
 
     public static void prepareWhiteConnection(Context context, ConnectionPrepareParam param) {

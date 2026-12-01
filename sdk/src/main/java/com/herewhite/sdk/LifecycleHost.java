@@ -443,7 +443,9 @@ public final class LifecycleHost {
         synchronized (this) {
             if (invalid) { if (callback != null) callback.onValue((T) error("HostInvalid")); return; }
             if (method.equals("sdk.newWhiteSdk")) sdkInitArgs = args;
-            target = method.startsWith("sdk.") && !method.equals("sdk.hasBackgroundImage") && !method.equals("sdk.reloadBackgroundImage") ? 0 : generation;
+            boolean roomScoped = method.equals("sdk.hasBackgroundImage") || method.equals("sdk.reloadBackgroundImage")
+                    || method.equals("sdk.getSlideVolume");
+            target = method.startsWith("sdk.") && !roomScoped ? 0 : generation;
         }
         send(target, method, args, callback);
     }
