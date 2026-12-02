@@ -9,7 +9,6 @@ import androidx.annotation.NonNull;
 
 import com.herewhite.demo.common.SampleBaseActivity;
 import com.herewhite.demo.test.window.WindowAppliancePluginActivity;
-import com.herewhite.demo.test.window.WindowNoAppliancePluginActivity;
 
 public class StartActivity extends BaseActivity {
 
@@ -34,23 +33,10 @@ public class StartActivity extends BaseActivity {
     private void setupDemoItems() {
         LinearLayout container = findViewById(R.id.container);
 
-        Button button = getButton(getString(R.string.appliance_plugin));
-        button.setOnClickListener(v -> {
-            Intent intent = new Intent(this, WindowAppliancePluginActivity.class);
-            intent.putExtra(SampleBaseActivity.EXTRA_ROOM_UUID, getString(R.string.room_uuid));
-            intent.putExtra(SampleBaseActivity.EXTRA_ROOM_TOKEN, getString(R.string.room_token));
-            startActivity(intent);
-        });
-        container.addView(button, getLayoutParams());
-
-        Button noApplianceButton = getButton(getString(R.string.noAppliancePlugin));
-        noApplianceButton.setOnClickListener(v -> {
-            Intent intent = new Intent(this, WindowNoAppliancePluginActivity.class);
-            intent.putExtra(SampleBaseActivity.EXTRA_ROOM_UUID, getString(R.string.room_uuid));
-            intent.putExtra(SampleBaseActivity.EXTRA_ROOM_TOKEN, getString(R.string.room_token));
-            startActivity(intent);
-        });
-        container.addView(noApplianceButton, getLayoutParams());
+        addMode(container, "单白板 · 关闭 Appliance", false, false);
+        addMode(container, "单白板 · 开启 Appliance", false, true);
+        addMode(container, "多窗口 · 关闭 Appliance", true, false);
+        addMode(container, "多窗口 · 开启 Appliance", true, true);
 
         Button imageBitmapButton = getButton(getString(R.string.appliance_plugin_image_bitmap));
         imageBitmapButton.setOnClickListener(v -> {
@@ -61,6 +47,15 @@ public class StartActivity extends BaseActivity {
             startActivity(intent);
         });
         container.addView(imageBitmapButton, getLayoutParams());
+    }
+
+    private void addMode(LinearLayout container, String title, boolean multiViews, boolean appliance) {
+        Button button = getButton(title);
+        button.setOnClickListener(view -> startActivity(new Intent(this, WindowAppliancePluginActivity.class)
+                .putExtra(WindowAppliancePluginActivity.EXTRA_MULTI_VIEWS, multiViews)
+                .putExtra(WindowAppliancePluginActivity.EXTRA_APPLIANCE, appliance)
+                .putExtra(SampleBaseActivity.EXTRA_NEW_DEMO_ROOM, true)));
+        container.addView(button, getLayoutParams());
     }
 
     private LinearLayout.LayoutParams getLayoutParams() {

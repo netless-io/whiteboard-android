@@ -101,6 +101,7 @@ public class WhiteSdkConfiguration extends WhiteObject {
     private boolean enableSyncedStore = false;
     private boolean enableAppliancePlugin = false;
     private boolean enablePreLoadAppliancePlugin = false;
+    private boolean enableApplianceDiagrams;
     private com.herewhite.sdk.domain.AppliancePluginOptions appliancePluginOptions;
 
     /** Optional SDK defaults; explicit RoomParams values take precedence per field.
@@ -686,6 +687,10 @@ public class WhiteSdkConfiguration extends WhiteObject {
      * 不隐式开启 enableAppliancePlugin，不依赖模型或 App 类预加载。
      */
     public void setEnablePreLoadAppliancePlugin(boolean enabled) { enablePreLoadAppliancePlugin = enabled; }
+
+    public void setEnableApplianceDiagrams(boolean enabled) { enableApplianceDiagrams = enabled; }
+
+    public boolean isEnableApplianceDiagrams() { return enableApplianceDiagrams; }
 
     /** Internal frozen-snapshot gate; avoids even a Bridge observation call on ordinary joins. */
     boolean hasOptionalPreload() {

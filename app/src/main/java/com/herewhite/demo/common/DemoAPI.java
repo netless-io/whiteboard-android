@@ -90,11 +90,32 @@ public class DemoAPI {
             return;
         }
 
+        createRoom(result, true);
+    }
+
+    public void getFreshRoom(final Result result) {
+        createRoom(result, false);
+    }
+
+    private void createRoom(final Result result, boolean rememberRoom) {
         ApiService.createRoom(sdkToken, 100, "cn-hz", new ApiCallback<RoomCreationResult>() {
             @Override
             public void onSuccess(RoomCreationResult data) {
-                roomUUID = data.uuid;
-                getRoomToken(data.uuid, result);
+                ApiService.createRoomToken(sdkToken, data.uuid, "cn-hz", new ApiCallback<String>() {
+                    @Override
+                    public void onSuccess(String token) {
+                        if (rememberRoom) {
+                            roomUUID = data.uuid;
+                            roomToken = token;
+                        }
+                        result.success(data.uuid, token);
+                    }
+
+                    @Override
+                    public void onFailure(String message) {
+                        result.fail(message);
+                    }
+                });
             }
 
             @Override

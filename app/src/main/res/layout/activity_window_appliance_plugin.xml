@@ -57,6 +57,16 @@
                 android:text="Presentation" />
 
             <Button
+                android:id="@+id/insertMarkmap"
+                style="@style/TestButton"
+                android:text="Markmap" />
+
+            <Button
+                android:id="@+id/insertMermaid"
+                style="@style/TestButton"
+                android:text="Mermaid" />
+
+            <Button
                 android:id="@+id/scalePage"
                 style="@style/TestButton"
                 android:text="scalePage 2x" />

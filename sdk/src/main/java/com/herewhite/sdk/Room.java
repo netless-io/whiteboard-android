@@ -383,6 +383,18 @@ public class Room extends Displayer {
         });
     }
 
+    /** Insert a Markmap or Mermaid diagram in the focused view. */
+    public void insertDiagram(String kind, String source, Promise<String> promise) {
+        String uuid = java.util.UUID.randomUUID().toString();
+        bridge.callHandler("room.insertDiagram", new Object[]{kind, source, uuid}, (OnReturnValue<Object>) value -> {
+            if (promise == null) return;
+            SDKError error = bridgeResponseError(value);
+            if (error != null) promise.catchEx(error);
+            else if (value instanceof String) promise.then((String) value);
+            else promise.catchEx(new SDKError("Expected diagram identifier"));
+        });
+    }
+
     /**
      * 编辑指定文字的内容
      *
