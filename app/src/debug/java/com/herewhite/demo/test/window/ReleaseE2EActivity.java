@@ -30,6 +30,8 @@ public class ReleaseE2EActivity extends Activity {
     private Room room;
     private JsonObject credentials;
     private int preloadCallbacks;
+    private int applianceCallbacks;
+    private int initializationCallbacks;
     private boolean destroyed;
     private Intent configurationIntent;
 
@@ -95,6 +97,17 @@ public class ReleaseE2EActivity extends Activity {
         config.getSlideAppOptions().setEnableGlobalClick(false);
         config.getSlideAppOptions().setSyncEventQueuePolicy(SlideSyncEventQueuePolicy.LatestPendingRender);
         sdk = new WhiteSdk(view, this, config, new CommonCallback() {
+            @Override public void onApplianceInitLoadingChange(ApplianceInitLoadingChangeEvent event) {
+                view.post(() -> {
+                    if (!destroyed) publish("appliance-" + (++applianceCallbacks), event);
+                });
+            }
+            @Override public void onRoomInitializationProgress(com.herewhite.sdk.domain.RoomInitializationProgressEvent event) {
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("event", event);
+                payload.put("mainThread", Looper.myLooper() == Looper.getMainLooper());
+                publish("initialization-" + (++initializationCallbacks), payload);
+            }
             @Override public void onPreloadStateChange(WhitePreloadResult result) {
                 preloadCallbacks++;
                 Map<String, Object> payload = new LinkedHashMap<>();
@@ -154,7 +167,8 @@ public class ReleaseE2EActivity extends Activity {
                 params.setDisableCameraTransform(false);
                 params.setUndoCacheScenesCount(32);
                 params.setWindowParams(new WindowParams().setForceMaximized(true)
-                        .setLazySetupInMaximizedMode(true).setMaxCachedAppsInMaximizedMode(4)
+                        .setLazySetupInMaximizedMode(configurationIntent.getBooleanExtra("lazySetup", true))
+                        .setMaxCachedAppsInMaximizedMode(4)
                         .setOriginSize(new WindowOriginSize(1280, 720)));
                 Map<String, Object> start = new LinkedHashMap<>();
                 start.put("event", "joinStart"); start.put("elapsedMs", SystemClock.elapsedRealtime());

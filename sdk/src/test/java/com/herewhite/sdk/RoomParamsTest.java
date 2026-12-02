@@ -8,6 +8,23 @@ import static org.junit.Assert.assertFalse;
 
 public class RoomParamsTest {
     @Test
+    public void optionalActionQueueSurvivesNativeSdkCopy() throws Exception {
+        RoomParams params = new RoomParams("uuid", "token", "uid");
+        assertFalse(params.toJSON().has("actionQueue"));
+        com.herewhite.sdk.domain.ActionQueueOptions queue =
+                new com.herewhite.sdk.domain.ActionQueueOptions(true);
+        queue.setFixedAllowanceMs(500.0);
+        queue.setResponseReserveMs(50.0);
+        params.setActionQueue(queue);
+        JSONObject json = Utils.deepCopy(params, RoomParams.class).toJSON().getJSONObject("actionQueue");
+        org.junit.Assert.assertTrue(json.getBoolean("enabled"));
+        assertEquals(500.0, json.getDouble("fixedAllowanceMs"), 0.0);
+        assertEquals(50.0, json.getDouble("responseReserveMs"), 0.0);
+        assertFalse(json.has("windowBytes"));
+        params.setActionQueue(null);
+        assertFalse(Utils.deepCopy(params, RoomParams.class).toJSON().has("actionQueue"));
+    }
+    @Test
     public void appPreloadSelectionSurvivesSdkJsonCopy() throws Exception {
         WhiteSdkConfiguration config = new WhiteSdkConfiguration("app");
         assertFalse(config.toJSON().has("preloadBuiltinApps"));

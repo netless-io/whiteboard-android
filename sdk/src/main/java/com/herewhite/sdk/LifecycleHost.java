@@ -344,6 +344,13 @@ public final class LifecycleHost {
         List<OnReturnValue<String>> callbacks = closing; closing = null;
         if (callbacks != null) for (OnReturnValue<String> callback : callbacks) callback.onValue(value);
     }
+    public synchronized boolean acceptsInitializationEvent(Object input) {
+        if (!("joining".equals(state) || "active".equals(state)) || unwrap(input, true) == REJECTED) return false;
+        try {
+            JSONObject envelope = input instanceof JSONObject ? (JSONObject) input : new JSONObject(String.valueOf(input));
+            return envelope.getJSONObject("scope").getLong("generation") > 0;
+        } catch (Exception error) { return false; }
+    }
     public synchronized Object unwrap(Object input, boolean event) {
         try {
             JSONObject envelope = input instanceof JSONObject ? (JSONObject) input : new JSONObject(String.valueOf(input));
@@ -436,7 +443,9 @@ public final class LifecycleHost {
         synchronized (this) {
             if (invalid) { if (callback != null) callback.onValue((T) error("HostInvalid")); return; }
             if (method.equals("sdk.newWhiteSdk")) sdkInitArgs = args;
-            target = method.startsWith("sdk.") && !method.equals("sdk.hasBackgroundImage") && !method.equals("sdk.reloadBackgroundImage") ? 0 : generation;
+            boolean roomScoped = method.equals("sdk.hasBackgroundImage") || method.equals("sdk.reloadBackgroundImage")
+                    || method.equals("sdk.getSlideVolume");
+            target = method.startsWith("sdk.") && !roomScoped ? 0 : generation;
         }
         send(target, method, args, callback);
     }

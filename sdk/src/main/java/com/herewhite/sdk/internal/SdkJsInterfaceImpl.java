@@ -179,6 +179,23 @@ public class SdkJsInterfaceImpl {
     }
 
     @JavascriptInterface
+    public void roomInitializationProgress(Object input) {
+        if (lifecycle == null || !lifecycle.acceptsInitializationEvent(input)) return;
+        final Object value = lifecycle.unwrap(input, true);
+        final JSONObject json = convertToJsonOrNull(value);
+        final CommonCallback listener = commonCallback;
+        if (json == null || listener == null) return;
+        final com.herewhite.sdk.domain.RoomInitializationProgressEvent event;
+        try { event = new com.herewhite.sdk.domain.RoomInitializationProgressEvent(json); }
+        catch (IllegalArgumentException error) { return; }
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            if (commonCallback != listener || !lifecycle.acceptsInitializationEvent(input)) return;
+            try { listener.onRoomInitializationProgress(event); }
+            catch (RuntimeException error) { Logger.error("WhiteSDK initialization callback failed", error); }
+        });
+    }
+
+    @JavascriptInterface
     public void logger(Object input) {
         Object scopedArgs = input;
         if (lifecycle != null) { scopedArgs = lifecycle.unwrap(input, true); if (scopedArgs == LifecycleHost.REJECTED) { return; } }
@@ -248,7 +265,10 @@ public class SdkJsInterfaceImpl {
             String errorType = jsonObject.optString("errorType");
             String errorMsg = jsonObject.optString("errorMsg");
             String slideId = jsonObject.optString("slideId");
-            int slideIndex = jsonObject.optInt("slideIndex");
+            Object rawIndex = jsonObject.opt("slideIndex");
+            double numericIndex = rawIndex instanceof Number ? ((Number) rawIndex).doubleValue() : -1;
+            int slideIndex = numericIndex >= 0 && numericIndex <= Integer.MAX_VALUE
+                    && numericIndex == Math.floor(numericIndex) ? (int) numericIndex : -1;
             if (slideListener != null) {
                 slideListener.onSlideError(convertToSlideErrorType(errorType), errorMsg, slideId, slideIndex);
             }

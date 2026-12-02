@@ -28,10 +28,10 @@ public interface SlideListener {
      *
      * @since 2.16.93
      *
-     * @param errorType 错误类型。
+     * @param errorType 错误类型；未识别的类型为 UNKNOWN。
      * @param errorMsg  错误信息。
      * @param slideId   Slide ID。
-     * @param slideIndex Slide 索引。
+     * @param slideIndex 底层 Slide 索引，保留 0；缺失或无效时为 -1。
      */
     default void onSlideError(SlideErrorType errorType, String errorMsg, String slideId, int slideIndex) {
     }

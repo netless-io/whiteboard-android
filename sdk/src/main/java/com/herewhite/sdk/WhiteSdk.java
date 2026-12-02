@@ -41,11 +41,13 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileWriter;
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -360,10 +362,13 @@ public class WhiteSdk {
      * - 如果方法调用失败，则返回错误信息。
      */
     public void joinRoom(final RoomParams roomParams, final RoomListener roomListener, final Promise<Room> roomPromise) {
+        final long initializationStartMs = System.currentTimeMillis();
         if (roomParams == null || roomParams.getUuid() == null || roomParams.getUuid().isEmpty() || roomParams.getRoomToken() == null || roomParams.getRoomToken().isEmpty() || gson.toJsonTree(roomParams).getAsJsonObject().get("uid") == null || gson.toJsonTree(roomParams).getAsJsonObject().get("uid").getAsString().isEmpty()) {
             roomPromise.catchEx(new SDKError("InvalidJoinParameters")); return;
         }
         final RoomParams parameters = Utils.deepCopy(roomParams, RoomParams.class);
+        // Retain this call's start across asynchronous document/setup and owner waits.
+        addNativeTags(parameters, initializationStartMs);
         String identity = gson.toJson(new Object[]{gson.toJsonTree(initializationConfig).getAsJsonObject().get("appIdentifier"), parameters.getUuid(), gson.toJsonTree(parameters).getAsJsonObject().get("uid")});
         lifecycle.replace(identity, new Object[]{initializationConfig}, gson.toJsonTree(parameters).getAsJsonObject().get("timeout").getAsLong(), this::bindCallbacks,
                 generation -> joinRoomAfterReplacement(parameters, roomListener, roomPromise, generation), roomPromise::catchEx);
@@ -383,8 +388,6 @@ public class WhiteSdk {
             }
         });
 
-        addNativeTags(roomParams);
-        
         checkJsBridgeHealth();
 
         try {
@@ -421,12 +424,13 @@ public class WhiteSdk {
      */
     public void leaveRoom(Promise<Object> promise) { lifecycle.leave(promise); }
 
-    private void addNativeTags(RoomParams roomParams) {
+    private void addNativeTags(RoomParams roomParams, long initializationStartMs) {
         try {
             SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
 
             roomParams.addNativeTag("traceId", UUID.randomUUID().toString());
             roomParams.addNativeTag("time", sdf.format(new Date()));
+            roomParams.addNativeTag("initializationStartMs", Long.toString(initializationStartMs));
         } catch (Exception ignored) {}
     }
 
@@ -793,6 +797,8 @@ public class WhiteSdk {
         private final Promise<Boolean> promise;
         private final PrintWriter writer;
         private final int sessionId;
+        private final TreeMap<Integer, String> chunks = new TreeMap<>();
+        private int expectedChunks;
 
         public RequestSlideLogHandler(File logFile, final Promise<Boolean> promise) throws Exception {
             this.promise = promise;
@@ -807,11 +813,20 @@ public class WhiteSdk {
                 int id = jsonObject.optInt("sessionId");
                 if (SLIDE_REPORT_LOG_KEY.equals(type) && id == sessionId) {
                     String log = jsonObject.getString("log");
-                    writer.write(log);
-
                     int total = jsonObject.getInt("total");
                     int index = jsonObject.getInt("index");
-                    if (index == total) {
+                    if (total <= 0 || index < 0 || (expectedChunks != 0 && expectedChunks != total)) {
+                        throw new IllegalArgumentException("InvalidSlideLogChunk");
+                    }
+                    expectedChunks = total;
+                    String previous = chunks.put(index, log);
+                    if (previous != null && !previous.equals(log)) {
+                        throw new IllegalArgumentException("ConflictingSlideLogChunk");
+                    }
+                    // The upstream index is a storage key, not a sequence ending at total.
+                    if (chunks.size() == expectedChunks) {
+                        for (String chunk : chunks.values()) writer.write(chunk);
+                        if (writer.checkError()) throw new IOException("SlideLogWriteFailed");
                         success();
                     }
                 }
@@ -835,7 +850,7 @@ public class WhiteSdk {
         public void request() {
             sdkJsInterface.setPostMessageCallback(this);
             WhiteboardView whiteboardView = (WhiteboardView) bridge;
-            whiteboardView.evaluateJavascript("window.postMessage({'type': \"@slide/_request_log_\",'sessionId': " + sessionId + "});");
+            whiteboardView.evaluateJavascript("window.postMessage({'type': \"@slide/_request_log_\",'sessionId': " + sessionId + "}, '*');");
         }
     }
 
@@ -844,7 +859,7 @@ public class WhiteSdk {
      * @param volume
      */
     public void updateSlideVolume(float volume) {
-        bridge.evaluateJavascript("window.postMessage({'type': \"@slide/_update_volume_\",'volume': " + volume + "});");
+        bridge.evaluateJavascript("window.postMessage({'type': \"@slide/_update_volume_\",'volume': " + volume + "}, '*');");
     }
 
     /**
@@ -853,19 +868,23 @@ public class WhiteSdk {
      * @param promise 成功返回音量信息，失败返回错误信息
      */
     public void getSlideVolume(Promise<Double> promise) {
-        sdkJsInterface.setPostMessageCallback(jsonObject -> {
-            try {
-                String type = jsonObject.optString("type");
-                if ("@slide/_report_volume_".equals(type)) {
-                    sdkJsInterface.setPostMessageCallback(null);
-                    promise.then(jsonObject.getDouble("volume"));
+        callSdkJsonMethod("sdk.getSlideVolume", new Promise<JSONObject>() {
+            @Override
+            public void then(JSONObject reply) {
+                Object value = reply.opt("volume");
+                if (value instanceof Number) {
+                    double volume = ((Number) value).doubleValue();
+                    if (volume >= 0 && volume <= 1) {
+                        promise.then(volume);
+                        return;
+                    }
                 }
-            } catch (Exception e) {
-                sdkJsInterface.setPostMessageCallback(null);
-                promise.catchEx(SDKError.parseError(jsonObject));
+                promise.catchEx(new SDKError("InvalidSlideVolume"));
             }
+
+            @Override
+            public void catchEx(SDKError error) { promise.catchEx(error); }
         });
-        bridge.evaluateJavascript("window.postMessage({'type': \"@slide/_get_volume_\"});");
     }
 
     /**
@@ -891,7 +910,8 @@ public class WhiteSdk {
      * @param slideIndex 指定要跳转到哪一页, 如果想要跳转到下一页可以使用错误消息里告知的报错页码 + 1
      */
     public void recoverSlide(String slideId, int slideIndex) {
-        bridge.evaluateJavascript("window.postMessage({'type': \"@slide/_recover_\",'recoverBy': \"renderOtherPage\",'slideId': \"" + slideId + "\", 'payload': { 'slideIndex': " + slideIndex + "}});");
+        bridge.evaluateJavascript("window.postMessage({'type': \"@slide/_recover_\",'recoverBy': \"renderOtherPage\",'slideId': "
+                + JSONObject.quote(slideId) + ", 'payload': { 'slideIndex': " + slideIndex + "}}, '*');");
     }
 
     /**
@@ -900,7 +920,8 @@ public class WhiteSdk {
      * @param slideId 使用错误消息里告知的 slideId
      */
     public void recoverSlide(String slideId) {
-        bridge.evaluateJavascript("window.postMessage({'type': \"@slide/_recover_\",'recoverBy': \"reloadCurrentPage\",'slideId': \"" + slideId + "\"});");
+        bridge.evaluateJavascript("window.postMessage({'type': \"@slide/_recover_\",'recoverBy': \"reloadCurrentPage\",'slideId': "
+                + JSONObject.quote(slideId) + ", 'payload': {}}, '*');");
     }
 
     public static void prepareWhiteConnection(Context context, ConnectionPrepareParam param) {

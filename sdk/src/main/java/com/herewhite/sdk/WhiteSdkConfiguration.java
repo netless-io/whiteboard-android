@@ -792,6 +792,27 @@ public class WhiteSdkConfiguration extends WhiteObject {
 
     // 互动白板 SlideApp 的配置项。
     public static class SlideAppOptions extends WhiteObject {
+        /** A fixed Slide frame in CSS pixels. Both dimensions must be positive finite numbers. */
+        public static class SlideFixedFrameSize extends WhiteObject {
+            private double width;
+            private double height;
+
+            public SlideFixedFrameSize(double width, double height) {
+                setWidth(width);
+                setHeight(height);
+            }
+
+            public double getWidth() { return width; }
+            public double getHeight() { return height; }
+            public void setWidth(double value) { validateDimension(value); width = value; }
+            public void setHeight(double value) { validateDimension(value); height = value; }
+            private static void validateDimension(double value) {
+                if (Double.isNaN(value) || Double.isInfinite(value) || value <= 0) {
+                    throw new IllegalArgumentException("Slide frame dimensions must be positive finite CSS pixels");
+                }
+            }
+        }
+
         // 是否显示渲染错误
         private boolean showRenderError = false;
         // 是否开启调试模式
@@ -853,6 +874,145 @@ public class WhiteSdkConfiguration extends WhiteObject {
 
         /** 底部前后导航按钮的行为。未设置时按页切换（Page）。 */
         private SlideNavigationButtonMode navigationButtonMode;
+
+        /** 缩放时同步调整分辨率，未设置沿用 Slide 默认 false。 null 表示使用上游默认。 */
+        private Boolean resize;
+
+        /** 关闭 300ms 点击防抖，默认 false。 null 表示使用上游默认。 */
+        private Boolean disableClickDebounce;
+
+        /** Slide 内置日志追踪，默认 false；不同于 Native 本地日志。 null 表示使用上游默认。 */
+        private Boolean enableTracking;
+
+        /** 按 PPT 自动换片时间推进，默认 false。 null 表示使用上游默认。 */
+        private Boolean enableAutoForward;
+
+        /** 抗锯齿，默认 true。 null 表示使用上游默认。 */
+        private Boolean antialias;
+
+        /** 自动降低 FPS，默认 true。 null 表示使用上游默认。 */
+        private Boolean autoFPS;
+
+        /** 自动调整分辨率，默认 true。 null 表示使用上游默认。 */
+        private Boolean autoResolution;
+
+        /** 旧版 NVIDIA 兼容选项，默认 false，上游已废弃。 null 表示使用上游默认。 */
+        private Boolean enableNvidiaDetect;
+
+        /** Slide 音频播放选项，默认 true。 null 表示使用上游默认。 */
+        private Boolean enableWebAudio;
+
+        /** WebView IndexedDB 资源缓存，默认 true。 null 表示使用上游默认。 */
+        private Boolean useLocalCache;
+
+        /** 冻结时跳过动作，默认 true。 null 表示使用上游默认。 */
+        private Boolean skipActionWhenFrozen;
+
+        /** 仅 Slide 内容只读，默认 false；保留上游参数拼写。 null 表示使用上游默认。 */
+        private Boolean justSildeReadonly;
+
+        /** 方向键导航，默认 true。 null 表示使用上游默认。 */
+        private Boolean enableHotKey;
+
+        /** 切页截图分辨率等级，0~4。 null 表示使用上游默认。 */
+        private Integer transitionResolutionLevel;
+
+        /** 单 GIF 压缩数据大小上限（bytes），默认 64 MiB。 null 表示使用上游默认。 */
+        private Long localGifMaxCompressedBytes;
+
+        /** 单缓存页 GIF 估算工作集（bytes），非桌面默认 192 MiB。 null 表示使用上游默认。 */
+        private Long localGifMaxWorkingSetBytes;
+
+        /** 单次资源加载超时（ms），默认 15000。 null 表示使用上游默认。 */
+        private Long resourceTimeout;
+
+        /** 首屏等待阈值（ms），默认 5000；0 为立即触发阈值，lazy host 仍等真实就绪。 null 表示使用上游默认。 */
+        private Long setupReadyTimeout;
+
+        /** 固定渲染尺寸（CSS px），不是 dp。null 表示随容器尺寸。 */
+        private SlideFixedFrameSize fixedFrameSize;
+
+        public Boolean getResize() { return resize; }
+        public void setResize(Boolean value) { resize = value; }
+
+        public Boolean getDisableClickDebounce() { return disableClickDebounce; }
+        public void setDisableClickDebounce(Boolean value) { disableClickDebounce = value; }
+
+        public Boolean getEnableTracking() { return enableTracking; }
+        public void setEnableTracking(Boolean value) { enableTracking = value; }
+
+        public Boolean getEnableAutoForward() { return enableAutoForward; }
+        public void setEnableAutoForward(Boolean value) { enableAutoForward = value; }
+
+        public Boolean getAntialias() { return antialias; }
+        public void setAntialias(Boolean value) { antialias = value; }
+
+        public Boolean getAutoFPS() { return autoFPS; }
+        public void setAutoFPS(Boolean value) { autoFPS = value; }
+
+        public Boolean getAutoResolution() { return autoResolution; }
+        public void setAutoResolution(Boolean value) { autoResolution = value; }
+
+        public Boolean getEnableNvidiaDetect() { return enableNvidiaDetect; }
+        public void setEnableNvidiaDetect(Boolean value) { enableNvidiaDetect = value; }
+
+        public Boolean getEnableWebAudio() { return enableWebAudio; }
+        public void setEnableWebAudio(Boolean value) { enableWebAudio = value; }
+
+        public Boolean getUseLocalCache() { return useLocalCache; }
+        public void setUseLocalCache(Boolean value) { useLocalCache = value; }
+
+        public Boolean getSkipActionWhenFrozen() { return skipActionWhenFrozen; }
+        public void setSkipActionWhenFrozen(Boolean value) { skipActionWhenFrozen = value; }
+
+        public Boolean getJustSildeReadonly() { return justSildeReadonly; }
+        public void setJustSildeReadonly(Boolean value) { justSildeReadonly = value; }
+
+        public Boolean getEnableHotKey() { return enableHotKey; }
+        public void setEnableHotKey(Boolean value) { enableHotKey = value; }
+
+        public Integer getTransitionResolutionLevel() { return transitionResolutionLevel; }
+        public void setTransitionResolutionLevel(Integer value) {
+            if (value != null && (value < 0L || value > 4L)) {
+                throw new IllegalArgumentException("transitionResolutionLevel must be from 0 to 4");
+            }
+            transitionResolutionLevel = value;
+        }
+
+        public Long getLocalGifMaxCompressedBytes() { return localGifMaxCompressedBytes; }
+        public void setLocalGifMaxCompressedBytes(Long value) {
+            if (value != null && (value < 1L || value > 9007199254740991L)) {
+                throw new IllegalArgumentException("localGifMaxCompressedBytes must be from 1 to 9007199254740991");
+            }
+            localGifMaxCompressedBytes = value;
+        }
+
+        public Long getLocalGifMaxWorkingSetBytes() { return localGifMaxWorkingSetBytes; }
+        public void setLocalGifMaxWorkingSetBytes(Long value) {
+            if (value != null && (value < 1L || value > 9007199254740991L)) {
+                throw new IllegalArgumentException("localGifMaxWorkingSetBytes must be from 1 to 9007199254740991");
+            }
+            localGifMaxWorkingSetBytes = value;
+        }
+
+        public Long getResourceTimeout() { return resourceTimeout; }
+        public void setResourceTimeout(Long value) {
+            if (value != null && (value < 1L || value > 2147483647L)) {
+                throw new IllegalArgumentException("resourceTimeout must be from 1 to 2147483647");
+            }
+            resourceTimeout = value;
+        }
+
+        public Long getSetupReadyTimeout() { return setupReadyTimeout; }
+        public void setSetupReadyTimeout(Long value) {
+            if (value != null && (value < 0L || value > 2147483647L)) {
+                throw new IllegalArgumentException("setupReadyTimeout must be from 0 to 2147483647");
+            }
+            setupReadyTimeout = value;
+        }
+
+        public SlideFixedFrameSize getFixedFrameSize() { return fixedFrameSize; }
+        public void setFixedFrameSize(SlideFixedFrameSize value) { fixedFrameSize = value; }
 
         public boolean isShowRenderError() {
             return showRenderError;
