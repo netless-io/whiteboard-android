@@ -1,4 +1,4 @@
-## Unreleased
+## [2.16.139] - 2026-12-02
 
 - Report WB-488 room initialization progress from Native T0 through Web and component milestones.
 - Expose per-room Action Queue options, including `drainTimeoutMs`.
