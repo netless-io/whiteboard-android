@@ -1,5 +1,11 @@
 ## Unreleased
 
+- Report WB-488 room initialization progress from Native T0 through Web and component milestones.
+- Expose per-room Action Queue options, including `drainTimeoutMs`.
+- Use the current room scope for Slide volume queries and support legacy WebView message syntax for Slide recovery and log export.
+- Normalize invalid Slide error indices to -1 and preserve valid index 0.
+- Embed Bridge 94e1dea with Web SDK 2.16.64, WindowManager 1.0.30, Appliance Plugin 1.1.50 and app-slide 0.2.111.
+
 - Expose all 34 serializable Slide AppOptions, adding 19 nullable options and a typed fixed CSS-pixel frame size; preserve omitted values, false and valid zero values.
 
 ## [2.16.138] - 2026-11-28

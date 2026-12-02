@@ -41,11 +41,13 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileWriter;
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -795,6 +797,8 @@ public class WhiteSdk {
         private final Promise<Boolean> promise;
         private final PrintWriter writer;
         private final int sessionId;
+        private final TreeMap<Integer, String> chunks = new TreeMap<>();
+        private int expectedChunks;
 
         public RequestSlideLogHandler(File logFile, final Promise<Boolean> promise) throws Exception {
             this.promise = promise;
@@ -809,11 +813,20 @@ public class WhiteSdk {
                 int id = jsonObject.optInt("sessionId");
                 if (SLIDE_REPORT_LOG_KEY.equals(type) && id == sessionId) {
                     String log = jsonObject.getString("log");
-                    writer.write(log);
-
                     int total = jsonObject.getInt("total");
                     int index = jsonObject.getInt("index");
-                    if (index == total) {
+                    if (total <= 0 || index < 0 || (expectedChunks != 0 && expectedChunks != total)) {
+                        throw new IllegalArgumentException("InvalidSlideLogChunk");
+                    }
+                    expectedChunks = total;
+                    String previous = chunks.put(index, log);
+                    if (previous != null && !previous.equals(log)) {
+                        throw new IllegalArgumentException("ConflictingSlideLogChunk");
+                    }
+                    // The upstream index is a storage key, not a sequence ending at total.
+                    if (chunks.size() == expectedChunks) {
+                        for (String chunk : chunks.values()) writer.write(chunk);
+                        if (writer.checkError()) throw new IOException("SlideLogWriteFailed");
                         success();
                     }
                 }
@@ -837,7 +850,7 @@ public class WhiteSdk {
         public void request() {
             sdkJsInterface.setPostMessageCallback(this);
             WhiteboardView whiteboardView = (WhiteboardView) bridge;
-            whiteboardView.evaluateJavascript("window.postMessage({'type': \"@slide/_request_log_\",'sessionId': " + sessionId + "});");
+            whiteboardView.evaluateJavascript("window.postMessage({'type': \"@slide/_request_log_\",'sessionId': " + sessionId + "}, '*');");
         }
     }
 
@@ -897,7 +910,8 @@ public class WhiteSdk {
      * @param slideIndex 指定要跳转到哪一页, 如果想要跳转到下一页可以使用错误消息里告知的报错页码 + 1
      */
     public void recoverSlide(String slideId, int slideIndex) {
-        bridge.evaluateJavascript("window.postMessage({'type': \"@slide/_recover_\",'recoverBy': \"renderOtherPage\",'slideId': \"" + slideId + "\", 'payload': { 'slideIndex': " + slideIndex + "}});");
+        bridge.evaluateJavascript("window.postMessage({'type': \"@slide/_recover_\",'recoverBy': \"renderOtherPage\",'slideId': "
+                + JSONObject.quote(slideId) + ", 'payload': { 'slideIndex': " + slideIndex + "}}, '*');");
     }
 
     /**
@@ -906,7 +920,8 @@ public class WhiteSdk {
      * @param slideId 使用错误消息里告知的 slideId
      */
     public void recoverSlide(String slideId) {
-        bridge.evaluateJavascript("window.postMessage({'type': \"@slide/_recover_\",'recoverBy': \"reloadCurrentPage\",'slideId': \"" + slideId + "\", 'payload': {}}, '*');");
+        bridge.evaluateJavascript("window.postMessage({'type': \"@slide/_recover_\",'recoverBy': \"reloadCurrentPage\",'slideId': "
+                + JSONObject.quote(slideId) + ", 'payload': {}}, '*');");
     }
 
     public static void prepareWhiteConnection(Context context, ConnectionPrepareParam param) {
