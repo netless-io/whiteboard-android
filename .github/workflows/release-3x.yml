@@ -14,7 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sdkmanager 'platforms;android-30' 'build-tools;30.0.3'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-30 build-tools;30.0.3'
+          log-accepted-android-sdk-licenses: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
