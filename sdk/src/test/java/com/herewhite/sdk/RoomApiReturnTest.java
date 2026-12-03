@@ -21,9 +21,10 @@ public class RoomApiReturnTest {
         JsBridgeInterface bridge = mock(JsBridgeInterface.class);
         Room room = new Room("synthetic-room", bridge, 160, false);
         Result result = new Result();
-        boolean noArgs = api.equals("nextPage") || api.equals("prevPage");
+        boolean noArgs = api.equals("nextPage") || api.equals("prevPage") || api.equals("getIllusionQueueLength");
         if (api.equals("nextPage")) room.nextPage(result);
         else if (api.equals("prevPage")) room.prevPage(result);
+        else if (api.equals("getIllusionQueueLength")) room.getIllusionQueueLength(result);
         else if (api.equals("closeApp")) room.closeApp("app-id", result);
         else room.insertText(0, 0, "text", result);
         ArgumentCaptor<OnReturnValue> callback = ArgumentCaptor.forClass(OnReturnValue.class);
@@ -46,6 +47,20 @@ public class RoomApiReturnTest {
         assertEquals(Boolean.TRUE, invoke("closeApp", null).value);
         assertEquals("text-id", invoke("insertText", "text-id").value);
     }
+    @Test public void queueLengthPreservesZeroAndRejectsInvalidValues() {
+        assertEquals(Long.valueOf(0), invoke("getIllusionQueueLength", 0).value);
+        assertEquals(Long.valueOf(700), invoke("getIllusionQueueLength", 700).value);
+        for (Object invalid : new Object[]{null, false, "0", -1, 0.5, "{invalid", "{\"__error\":5}", FAILURE}) {
+            assertNotNull(invoke("getIllusionQueueLength", invalid).error);
+        }
+    }
+
+    @Test public void queueLengthAcceptsNullPromise() {
+        JsBridgeInterface bridge = mock(JsBridgeInterface.class);
+        new Room("synthetic-room", bridge, 160, false).getIllusionQueueLength(null);
+        verifyZeroInteractions(bridge);
+    }
+
     @Test public void wrongTypesRejectRatherThanCastOrSucceed() {
         assertNotNull(invoke("nextPage", "false").error);
         assertNotNull(invoke("prevPage", null).error);

@@ -67,6 +67,48 @@ public class LifecycleHostTest {
         main(()->host.replace(key,new Object[]{},5000,()->{},g->{assertTrue(host.continueJoin(g,e->fail(e.getMessage())));assertTrue(host.finish(g,true));done.countDown();},e->fail(e.getMessage())));
         assertTrue(done.await(2,TimeUnit.SECONDS));
     }
+    @Test public void queueSettlementAlreadyAdmittedSurvivesLeaveReply() throws Exception {
+        Raw raw = new Raw();
+        LifecycleHost host = new LifecycleHost(raw);
+        main(host::claim);
+        activate(host, "queue-leave-" + System.nanoTime());
+        raw.holdLeave = true;
+        CountDownLatch delivered = new CountDownLatch(1);
+        AtomicInteger count = new AtomicInteger();
+        main(() -> {
+            Room room = new Room("fixture", host.bridge(1), 160, false);
+            room.setRoomListener(new AbstractRoomCallbacks() {
+                @Override public void onActionFrameResult(com.herewhite.sdk.domain.ActionQueueEvent.FrameResult event) {
+                    assertEquals("acked", event.status);
+                    count.incrementAndGet();
+                    delivered.countDown();
+                }
+            });
+            com.herewhite.sdk.internal.RoomJsInterfaceImpl receiver =
+                    new com.herewhite.sdk.internal.RoomJsInterfaceImpl(host);
+            receiver.setRoom(room.getRoomDelegate());
+            host.leave(1, value -> assertNull(SDKError.promiseError(value)));
+            String frame = "{\"generation\":1,\"status\":\"acked\",\"delivery\":\"acked\",\"timestamp\":0}";
+            receiver.fireActionFrameResult(envelope(1, frame));
+            raw.completeLeave.run();
+            receiver.fireActionFrameResult(envelope(1, frame));
+        });
+        assertTrue(delivered.await(3, TimeUnit.SECONDS));
+        main(() -> { assertEquals(1, count.get()); host.destroy(); });
+    }
+
+    @Test public void oldBridgeRejectsQueueLengthBeforeSending() throws Exception {
+        Raw raw = new Raw();
+        LifecycleHost host = new LifecycleHost(raw);
+        main(host::claim);
+        activate(host, "legacy-queue-" + System.nanoTime());
+        main(() -> {
+            host.bridge(1).callHandler("room.getIllusionQueueLength",
+                (OnReturnValue<String>) value -> assertEquals("UnsupportedBridgeMethod", SDKError.promiseError(value).getMessage()));
+            host.destroy();
+        });
+    }
+
     @Test public void failedLeavePermitsSameAndCrossHostReplacement() throws Exception {
         for(boolean cross:new boolean[]{false,true}) {
             Raw raw=new Raw();LifecycleHost a=new LifecycleHost(raw),b=cross?new LifecycleHost(new Raw()):a;

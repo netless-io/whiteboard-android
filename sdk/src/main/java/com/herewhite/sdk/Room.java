@@ -1,5 +1,6 @@
 package com.herewhite.sdk;
 
+import com.herewhite.sdk.domain.ActionQueueEvent;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
@@ -788,6 +789,22 @@ public class Room extends Displayer {
                     promise.catchEx(new SDKError(e.getMessage()));
                 }
             }
+        });
+    }
+
+    /** Reads the current local upload queue length. Zero is a valid result. */
+    public void getIllusionQueueLength(final Promise<Long> promise) {
+        if (promise == null) return;
+        bridge.callHandler("room.getIllusionQueueLength", (OnReturnValue<Object>) value -> {
+            if (value instanceof Number) {
+                double length = ((Number) value).doubleValue();
+                if (length >= 0 && length <= 9007199254740991L && length == Math.floor(length)) {
+                    promise.then((long) length);
+                    return;
+                }
+            }
+            SDKError error = bridgeResponseError(value);
+            promise.catchEx(error != null ? error : new SDKError("Invalid illusion queue length"));
         });
     }
 
@@ -1619,6 +1636,34 @@ public class Room extends Displayer {
             }
         }
         /// @endcond
+
+
+        @Override
+        public void fireIllusionQueuePressure(ActionQueueEvent.Pressure event) {
+            post(() -> {
+                if (roomListener != null) {
+                    roomListener.onIllusionQueuePressure(event);
+                }
+            });
+        }
+
+        @Override
+        public void fireActionQueueError(ActionQueueEvent.Error event) {
+            post(() -> {
+                if (roomListener != null) {
+                    roomListener.onActionQueueError(event);
+                }
+            });
+        }
+
+        @Override
+        public void fireActionFrameResult(ActionQueueEvent.FrameResult event) {
+            post(() -> {
+                if (roomListener != null) {
+                    roomListener.onActionFrameResult(event);
+                }
+            });
+        }
 
         @Override
         public void firePhaseChanged(RoomPhase roomPhase) {
