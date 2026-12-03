@@ -1,3 +1,8 @@
+## [3.0.0-beta.0] - 2026-12-03
+
+- Integrate White Web SDK 3.x and the Appliance and WindowManager lifecycle.
+- Support single and multi-view rooms, optional diagrams, and lazy courseware.
+
 ## [2.16.139] - 2026-12-02
 
 - Report WB-488 room initialization progress from Native T0 through Web and component milestones.
