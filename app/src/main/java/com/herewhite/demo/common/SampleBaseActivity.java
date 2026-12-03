@@ -33,6 +33,7 @@ abstract public class SampleBaseActivity extends BaseActivity {
     public static final String EXTRA_ROOM_TOKEN = "roomToken";
     public static final String EXTRA_ALLOW_IMAGE_BITMAP_FALLBACK =
             "allowImageBitmapFallback";
+    public static final String EXTRA_NEW_DEMO_ROOM = "newDemoRoom";
     private static final String ROOM_INFO = "RoomInfo";
     private static final String ROOM_ACTION = "RoomAction";
     private static final long ROOM_DISCONNECT_TIMEOUT_MS = 3_000L;
@@ -109,15 +110,20 @@ abstract public class SampleBaseActivity extends BaseActivity {
     }
 
     private void setupRoom() {
+        final int generation = roomGeneration;
         DemoAPI.Result result = new DemoAPI.Result() {
             @Override
             public void success(String uuid, String token) {
-                joinRoom(uuid, token);
+                runOnUiThread(() -> {
+                    if (isCurrentRoom(generation)) joinRoom(uuid, token);
+                });
             }
 
             @Override
             public void fail(String message) {
-                alert("创建房间失败", message);
+                runOnUiThread(() -> {
+                    if (isCurrentRoom(generation)) alert("创建房间失败", message);
+                });
             }
         };
 
@@ -129,6 +135,10 @@ abstract public class SampleBaseActivity extends BaseActivity {
             return;
         }
 
+        if (getIntent().getBooleanExtra(EXTRA_NEW_DEMO_ROOM, false)) {
+            demoAPI.getFreshRoom(result);
+            return;
+        }
         String uuid = demoAPI.getRoomUUID();
         if (uuid != null) {
             demoAPI.getRoomToken(uuid, result);
@@ -153,6 +163,37 @@ abstract public class SampleBaseActivity extends BaseActivity {
 
         RoomParams roomParams = generateRoomParams();
         final int generation = ++roomGeneration;
+        if (prepareBeforeJoin()) {
+            whiteSdk.prepareCompletion(new Promise<Void>() {
+                @Override public void then(Void value) {
+                    roomHandler.post(() -> joinPreparedRoom(roomParams, generation));
+                }
+
+                @Override public void catchEx(SDKError error) {
+                    roomHandler.post(() -> {
+                        if (!isCurrentRoom(generation)) return;
+                        if ("PrepareTimeout".equals(error.getMessage())) {
+                            logRoomInfo("Bridge preparation timed out, continuing with joinRoom");
+                            joinPreparedRoom(roomParams, generation);
+                            return;
+                        }
+                        logRoomInfo("Bridge preparation failed: " + error.getMessage());
+                        connectionGuard.onJoinFailed();
+                        alert("白板准备失败", error.getMessage());
+                    });
+                }
+            });
+        } else {
+            joinPreparedRoom(roomParams, generation);
+        }
+    }
+
+    protected boolean prepareBeforeJoin() {
+        return false;
+    }
+
+    private void joinPreparedRoom(RoomParams roomParams, int generation) {
+        if (!isCurrentRoom(generation)) return;
         final Date joinDate = new Date();
         whiteSdk.joinRoom(roomParams, new RoomCallbacks() {
             @Override

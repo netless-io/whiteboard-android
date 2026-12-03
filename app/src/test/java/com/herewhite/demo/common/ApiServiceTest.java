@@ -1,46 +1,43 @@
 package com.herewhite.demo.common;
 
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
 
 import org.junit.Test;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 public class ApiServiceTest {
-    public String sdkToken = "";
-
     @Test
-    public void createRoomAndToken() {
+    public void createRoomAndToken() throws Exception {
+        String sdkToken = System.getenv("WHITEBOARD_TEST_SDK_TOKEN");
+        assumeTrue("Live room creation requires WHITEBOARD_TEST_SDK_TOKEN",
+                sdkToken != null && !sdkToken.isEmpty());
         CompletableFuture<String> future = new CompletableFuture<>();
         ApiService.createRoom(sdkToken, 100, "cn-hz", new ApiCallback<RoomCreationResult>() {
             @Override
             public void onSuccess(RoomCreationResult data) {
-                String uuid = data.uuid;
-                ApiService.createRoomToken(sdkToken, uuid, "cn-hz", new ApiCallback<String>() {
+                ApiService.createRoomToken(sdkToken, data.uuid, "cn-hz", new ApiCallback<String>() {
                     @Override
                     public void onSuccess(String token) {
-                        System.out.printf("uuid: %s\ntoken: %s\n%n", uuid, token);
                         future.complete(token);
                     }
 
                     @Override
                     public void onFailure(String message) {
-                        future.complete(null);
+                        future.completeExceptionally(new AssertionError("Room token request failed"));
                     }
                 });
             }
 
             @Override
             public void onFailure(String message) {
-                future.complete(null);
+                future.completeExceptionally(new AssertionError("Room creation request failed"));
             }
         });
 
-        try {
-            String token = future.get();
-            assertTrue(token != null);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        String token = future.get(60, TimeUnit.SECONDS);
+        assertTrue(token != null && !token.isEmpty());
     }
 }

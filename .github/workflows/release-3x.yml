@@ -1,0 +1,26 @@
+name: Android 3.x
+on:
+  pull_request:
+    branches: [release/3.x]
+  push:
+    branches: [release/3.x]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-30 build-tools;30.0.3'
+          log-accepted-android-sdk-licenses: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 11
+          cache: gradle
+      - run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :sdk:testDebugUnitTest

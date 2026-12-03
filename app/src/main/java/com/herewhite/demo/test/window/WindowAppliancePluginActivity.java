@@ -8,6 +8,7 @@ import com.herewhite.demo.R;
 import com.herewhite.demo.common.SampleBaseActivity;
 import com.herewhite.demo.databinding.ActivityWindowAppliancePluginBinding;
 import com.herewhite.sdk.CommonCallback;
+import com.herewhite.sdk.Room;
 import com.herewhite.sdk.RoomParams;
 import com.herewhite.sdk.WhiteSdkConfiguration;
 import com.herewhite.sdk.domain.Appliance;
@@ -45,6 +46,22 @@ import java.util.Map;
 
 public class WindowAppliancePluginActivity extends SampleBaseActivity {
 
+    public static final String EXTRA_MULTI_VIEWS = "multiViews";
+    public static final String EXTRA_APPLIANCE = "appliance";
+
+    protected boolean usesMultipleViews() {
+        return getIntent().getBooleanExtra(EXTRA_MULTI_VIEWS, true);
+    }
+
+    protected boolean usesAppliance() {
+        return getIntent().getBooleanExtra(EXTRA_APPLIANCE, true);
+    }
+
+    @Override
+    protected boolean prepareBeforeJoin() {
+        return true;
+    }
+
     private static final String E2E_LOG_PREFIX = "[UnifiedPageE2E] ";
     private static final double ORIGIN_WIDTH = 1280d;
     private static final double ORIGIN_HEIGHT = 720d;
@@ -59,6 +76,14 @@ public class WindowAppliancePluginActivity extends SampleBaseActivity {
     @Override
     protected void initView() {
         binding.exitRoom.setOnClickListener(v -> leaveRoomAndFinish());
+        for (View control : new View[]{binding.insertNewDynamic, binding.insertPresentation,
+                binding.scalePage, binding.prevPage, binding.nextPage, binding.prevStep, binding.nextStep}) {
+            control.setVisibility(usesMultipleViews() ? View.VISIBLE : View.GONE);
+        }
+        binding.insertMarkmap.setVisibility(usesAppliance() ? View.VISIBLE : View.GONE);
+        binding.insertMermaid.setVisibility(usesAppliance() ? View.VISIBLE : View.GONE);
+        binding.insertMarkmap.setOnClickListener(v -> insertDiagram("markmap", "# 白板\n- 课程\n- 批注"));
+        binding.insertMermaid.setOnClickListener(v -> insertDiagram("mermaid", "flowchart LR\nA[进入课堂] --> B[白板]"));
 
         binding.insertNewDynamic.setOnClickListener(v -> {
             String prefixUrl = "https://conversion-demo-cn.oss-cn-hangzhou.aliyuncs.com/demo/dynamicConvert";
@@ -203,8 +228,13 @@ public class WindowAppliancePluginActivity extends SampleBaseActivity {
     protected WhiteSdkConfiguration generateSdkConfig() {
         WhiteSdkConfiguration configuration = new WhiteSdkConfiguration(demoAPI.getAppId(), true);
         configuration.setRegion(Region.cn);
-        configuration.setUseMultiViews(true);
-        configuration.setEnableAppliancePlugin(true);
+        configuration.setUseMultiViews(usesMultipleViews());
+        configuration.setEnableModelPreload(true);
+        configuration.setEnableAppliancePlugin(usesAppliance());
+        configuration.setEnablePreLoadAppliancePlugin(usesAppliance());
+        configuration.setEnableApplianceDiagrams(usesAppliance());
+        if (usesMultipleViews()) configuration.setPreloadBuiltinApps(java.util.Arrays.asList("Slide", "Presentation"));
+        if (usesAppliance()) configuration.setAppliancePluginOptions(getAppliancePluginOptions());
         BackgroundImageLoadOptions loadOptions = new BackgroundImageLoadOptions();
         loadOptions.setMaxRetries(3);
         configuration.setBackgroundImageLoadOptions(loadOptions);
@@ -223,7 +253,7 @@ public class WindowAppliancePluginActivity extends SampleBaseActivity {
         RoomParams roomParams = super.generateRoomParams();
         roomParams.setRegion(Region.cn);
         roomParams.setWritable(true);
-        roomParams.setAppliancePluginOptions(getAppliancePluginOptions());
+        if (!usesMultipleViews()) return roomParams;
         WindowParams windowParams = new WindowParams()
                 .setChessboard(false)
                 .setFullscreen(true)
@@ -242,6 +272,20 @@ public class WindowAppliancePluginActivity extends SampleBaseActivity {
                 );
         roomParams.setWindowParams(windowParams);
         return roomParams;
+    }
+
+    private void insertDiagram(String kind, String source) {
+        Room currentRoom = room;
+        if (currentRoom == null) return;
+        currentRoom.insertDiagram(kind, source, new Promise<String>() {
+            @Override public void then(String id) {
+                if (room == currentRoom) logAction("diagram: " + id);
+            }
+
+            @Override public void catchEx(SDKError error) {
+                if (room == currentRoom) logAction(error.getMessage());
+            }
+        });
     }
 
     private AppliancePluginOptions getAppliancePluginOptions() {
@@ -377,20 +421,23 @@ public class WindowAppliancePluginActivity extends SampleBaseActivity {
     }
 
     private void addAppForE2E(WindowAppParam param) {
-        if (room == null) {
+        Room currentRoom = room;
+        if (currentRoom == null) {
             logE2E("addApp ignored: room not ready");
             return;
         }
         logE2E("addApp request kind=" + param.getKind() + " originSize=1280x720");
-        room.addApp(param, new Promise<String>() {
+        currentRoom.addApp(param, new Promise<String>() {
             @Override
             public void then(String appId) {
+                if (room != currentRoom) return;
                 logE2E("addApp success kind=" + param.getKind() + " appId=" + appId);
                 queryFocusedPageState("addApp:" + param.getKind());
             }
 
             @Override
             public void catchEx(SDKError error) {
+                if (room != currentRoom) return;
                 logE2E("addApp failed kind=" + param.getKind() + " error=" + error);
             }
         });
@@ -419,14 +466,18 @@ public class WindowAppliancePluginActivity extends SampleBaseActivity {
     }
 
     private void queryFocusedPageState(String source) {
-        room.getPageState(new Promise<UnifiedPageState>() {
+        Room currentRoom = room;
+        if (currentRoom == null) return;
+        currentRoom.getPageState(new Promise<UnifiedPageState>() {
             @Override
             public void then(UnifiedPageState state) {
+                if (room != currentRoom) return;
                 logE2E("getPageState source=" + source + " target=focused payload=" + gson.toJson(state));
             }
 
             @Override
             public void catchEx(SDKError error) {
+                if (room != currentRoom) return;
                 logE2E("getPageState failed source=" + source + " error=" + error);
             }
         });
