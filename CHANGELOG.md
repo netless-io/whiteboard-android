@@ -1,3 +1,9 @@
+## [2.16.140] - 2026-12-03
+
+- Expose local upload queue pressure, errors, length, and opt-in frame results.
+- Preserve current-room settlements during leave and reject unsupported queue queries on older Bridge resources.
+- Embed Bridge adc4096 from official master.
+
 ## [2.16.139] - 2026-12-02
 
 - Report WB-488 room initialization progress from Native T0 through Web and component milestones.
