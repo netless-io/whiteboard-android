@@ -19,6 +19,7 @@ public final class LifecycleHost {
     private final JsBridgeInterface raw;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private String documentId;
+    private boolean supportsIllusionQueueLength;
     private long generation;
     private String state = "idle";
     private boolean initialized, invalid;
@@ -85,7 +86,7 @@ public final class LifecycleHost {
     private void recoverNavigation() {
         if (!navigationInvalid || destroyed) return;
         navigationInvalid = false; invalid = false; documentEpoch++;
-        releaseOwner(); retiredDocument = documentId; documentId = null;
+        releaseOwner(); retiredDocument = documentId; documentId = null; supportsIllusionQueueLength = false;
         generation++; state = "idle"; closeResult = null; closing = null; setup = null; ready.clear();
         reloading = true; recoveringNavigation = true;
         if (reloadDocument != null) reloadDocument.run();
@@ -227,6 +228,7 @@ public final class LifecycleHost {
                     JSONObject value = new JSONObject(envelope.getString("value"));
                     String nextDocument = value.getString("documentId");
                     if (nextDocument.equals(retiredDocument)) return;
+                    supportsIllusionQueueLength = Boolean.TRUE.equals(value.opt("supportsIllusionQueueLength"));
                     documentId = nextDocument; reloading = false; recoveringNavigation = false;
                 } catch (Exception error) { invalidate(); return; }
                 work = new ArrayList<>(ready); ready.clear();
@@ -345,22 +347,21 @@ public final class LifecycleHost {
         if (callbacks != null) for (OnReturnValue<String> callback : callbacks) callback.onValue(value);
     }
     public synchronized boolean acceptsInitializationEvent(Object input) {
-        return ("joining".equals(state) || "active".equals(state)) && acceptsRoomEvent(input);
+        return ("joining".equals(state) || "active".equals(state)) && unwrapRoomEvent(input) != REJECTED;
     }
-    public synchronized boolean acceptsRoomEvent(Object input) {
-        if ("idle".equals(state) || unwrap(input, true) == REJECTED) return false;
-        try {
-            JSONObject envelope = input instanceof JSONObject ? (JSONObject) input : new JSONObject(String.valueOf(input));
-            return envelope.getJSONObject("scope").getLong("generation") > 0;
-        } catch (Exception error) { return false; }
+    public synchronized Object unwrapRoomEvent(Object input) {
+        return "idle".equals(state) ? REJECTED : unwrapEnvelope(input, true);
     }
     public synchronized Object unwrap(Object input, boolean event) {
+        return unwrapEnvelope(input, false);
+    }
+    private Object unwrapEnvelope(Object input, boolean requireRoom) {
         try {
             JSONObject envelope = input instanceof JSONObject ? (JSONObject) input : new JSONObject(String.valueOf(input));
             JSONObject scope = envelope.getJSONObject("scope");
             if (invalid || !scope.getString("documentId").equals(documentId)) return REJECTED;
             long source = scope.getLong("generation");
-            if (source != 0 && source != generation) return REJECTED;
+            if (source == 0 ? requireRoom : source != generation) return REJECTED;
             Object value = envelope.opt("value"); return value == JSONObject.NULL ? null : value;
         } catch (Exception error) { return REJECTED; }
     }
@@ -393,7 +394,7 @@ public final class LifecycleHost {
             com.herewhite.sdk.internal.Logger.error("Room document navigated; closure unconfirmed, next join will restore the SDK page", null);
             invalidate(); return;
         }
-        retiredDocument = documentId; documentId = null; documentEpoch++;
+        retiredDocument = documentId; documentId = null; supportsIllusionQueueLength = false; documentEpoch++;
         generation++; ready.clear(); closeResult = null; closing = null; reloading = true;
         Setup previous = setup; setup = null;
         if (previous != null) finishSetup(previous, new SDKError("Cancelled"));
@@ -456,9 +457,6 @@ public final class LifecycleHost {
     final class ScopedBridge implements JsBridgeInterface {
         private final long target;
         ScopedBridge(long target) { this.target = target; }
-        boolean acceptsRoomEvents() {
-            synchronized (LifecycleHost.this) { return valid() && !"idle".equals(state); }
-        }
         boolean valid() { synchronized (LifecycleHost.this) { return !invalid && generation == target; } }
         public void addJavascriptObject(Object object, String namespace) { raw.addJavascriptObject(object, namespace); }
         public <T> void callHandler(String method, Object[] args, OnReturnValue<T> callback) {
@@ -466,6 +464,14 @@ public final class LifecycleHost {
                 leave(target, value -> { if (callback != null) callback.onValue((T) value); }); return;
             }
             if (!current(target)) { if (callback != null) callback.onValue((T) error("StaleScope")); return; }
+            if (method.equals("room.getIllusionQueueLength")) {
+                synchronized (LifecycleHost.this) {
+                    if (!supportsIllusionQueueLength) {
+                        if (callback != null) callback.onValue((T) error("UnsupportedBridgeMethod"));
+                        return;
+                    }
+                }
+            }
             if (method.equals("sdk.newWhiteSdk")) sdkInitArgs = args;
             send(target, method, args, callback);
         }

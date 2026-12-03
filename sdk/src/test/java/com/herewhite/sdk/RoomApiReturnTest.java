@@ -50,9 +50,15 @@ public class RoomApiReturnTest {
     @Test public void queueLengthPreservesZeroAndRejectsInvalidValues() {
         assertEquals(Long.valueOf(0), invoke("getIllusionQueueLength", 0).value);
         assertEquals(Long.valueOf(700), invoke("getIllusionQueueLength", 700).value);
-        for (Object invalid : new Object[]{null, false, "0", -1, 0.5, FAILURE}) {
+        for (Object invalid : new Object[]{null, false, "0", -1, 0.5, "{invalid", "{\"__error\":5}", FAILURE}) {
             assertNotNull(invoke("getIllusionQueueLength", invalid).error);
         }
+    }
+
+    @Test public void queueLengthAcceptsNullPromise() {
+        JsBridgeInterface bridge = mock(JsBridgeInterface.class);
+        new Room("synthetic-room", bridge, 160, false).getIllusionQueueLength(null);
+        verifyZeroInteractions(bridge);
     }
 
     @Test public void wrongTypesRejectRatherThanCastOrSucceed() {

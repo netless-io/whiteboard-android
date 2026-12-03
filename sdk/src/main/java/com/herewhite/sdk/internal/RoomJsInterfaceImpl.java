@@ -49,8 +49,8 @@ public class RoomJsInterfaceImpl {
 
     private <T> void dispatchQueueEvent(Object input, QueueParser<T> parse, QueueDelivery<T> deliver) {
         final RoomDelegate destination = room;
-        if (destination == null || lifecycle == null || !lifecycle.acceptsRoomEvent(input)) return;
-        Object args = lifecycle.unwrap(input, true);
+        if (destination == null || lifecycle == null) return;
+        Object args = lifecycle.unwrapRoomEvent(input);
         if (!(args instanceof String)) return;
         new JsCallWrapper(() -> deliver.deliver(destination, parse.parse(gson.fromJson((String) args, JsonObject.class))),
                 "Invalid upload queue event").run();

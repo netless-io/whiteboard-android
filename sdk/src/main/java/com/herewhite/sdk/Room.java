@@ -794,6 +794,7 @@ public class Room extends Displayer {
 
     /** Reads the current local upload queue length. Zero is a valid result. */
     public void getIllusionQueueLength(final Promise<Long> promise) {
+        if (promise == null) return;
         bridge.callHandler("room.getIllusionQueueLength", (OnReturnValue<Object>) value -> {
             if (value instanceof Number) {
                 double length = ((Number) value).doubleValue();
@@ -802,8 +803,7 @@ public class Room extends Displayer {
                     return;
                 }
             }
-            SDKError error = value instanceof String && ((String) value).startsWith("{")
-                    ? SDKError.promiseError((String) value) : null;
+            SDKError error = bridgeResponseError(value);
             promise.catchEx(error != null ? error : new SDKError("Invalid illusion queue length"));
         });
     }
@@ -1641,8 +1641,7 @@ public class Room extends Displayer {
         @Override
         public void fireIllusionQueuePressure(ActionQueueEvent.Pressure event) {
             post(() -> {
-                if (bridge instanceof LifecycleHost.ScopedBridge &&
-                        ((LifecycleHost.ScopedBridge) bridge).acceptsRoomEvents() && roomListener != null) {
+                if (roomListener != null) {
                     roomListener.onIllusionQueuePressure(event);
                 }
             });
@@ -1651,8 +1650,7 @@ public class Room extends Displayer {
         @Override
         public void fireActionQueueError(ActionQueueEvent.Error event) {
             post(() -> {
-                if (bridge instanceof LifecycleHost.ScopedBridge &&
-                        ((LifecycleHost.ScopedBridge) bridge).acceptsRoomEvents() && roomListener != null) {
+                if (roomListener != null) {
                     roomListener.onActionQueueError(event);
                 }
             });
@@ -1661,8 +1659,7 @@ public class Room extends Displayer {
         @Override
         public void fireActionFrameResult(ActionQueueEvent.FrameResult event) {
             post(() -> {
-                if (bridge instanceof LifecycleHost.ScopedBridge &&
-                        ((LifecycleHost.ScopedBridge) bridge).acceptsRoomEvents() && roomListener != null) {
+                if (roomListener != null) {
                     roomListener.onActionFrameResult(event);
                 }
             });
