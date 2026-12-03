@@ -275,10 +275,16 @@ public class WindowAppliancePluginActivity extends SampleBaseActivity {
     }
 
     private void insertDiagram(String kind, String source) {
-        if (room == null) return;
-        room.insertDiagram(kind, source, new Promise<String>() {
-            @Override public void then(String id) { logAction("diagram: " + id); }
-            @Override public void catchEx(SDKError error) { logAction(error.getMessage()); }
+        Room currentRoom = room;
+        if (currentRoom == null) return;
+        currentRoom.insertDiagram(kind, source, new Promise<String>() {
+            @Override public void then(String id) {
+                if (room == currentRoom) logAction("diagram: " + id);
+            }
+
+            @Override public void catchEx(SDKError error) {
+                if (room == currentRoom) logAction(error.getMessage());
+            }
         });
     }
 

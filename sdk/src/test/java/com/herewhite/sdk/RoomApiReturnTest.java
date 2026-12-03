@@ -25,6 +25,7 @@ public class RoomApiReturnTest {
         if (api.equals("nextPage")) room.nextPage(result);
         else if (api.equals("prevPage")) room.prevPage(result);
         else if (api.equals("closeApp")) room.closeApp("app-id", result);
+        else if (api.equals("insertDiagram")) room.insertDiagram("markmap", "# Root", result);
         else room.insertText(0, 0, "text", result);
         ArgumentCaptor<OnReturnValue> callback = ArgumentCaptor.forClass(OnReturnValue.class);
         if (noArgs) verify(bridge).callHandler(eq("room." + api), callback.capture());
@@ -34,7 +35,7 @@ public class RoomApiReturnTest {
         return result;
     }
     @Test public void errorsDoNotBecomeSuccessValues() {
-        for (String api : new String[]{"nextPage", "prevPage", "closeApp", "insertText"}) {
+        for (String api : new String[]{"nextPage", "prevPage", "closeApp", "insertText", "insertDiagram"}) {
             Result<?> result = invoke(api, FAILURE);
             assertNotNull(api, result.error); assertEquals("synthetic failure", result.error.getMessage());
             assertNull(result.value);
@@ -45,11 +46,30 @@ public class RoomApiReturnTest {
         assertEquals(Boolean.TRUE, invoke("prevPage", true).value);
         assertEquals(Boolean.TRUE, invoke("closeApp", null).value);
         assertEquals("text-id", invoke("insertText", "text-id").value);
+        assertEquals("diagram-id", invoke("insertDiagram", "diagram-id").value);
     }
     @Test public void wrongTypesRejectRatherThanCastOrSucceed() {
         assertNotNull(invoke("nextPage", "false").error);
         assertNotNull(invoke("prevPage", null).error);
         assertNotNull(invoke("closeApp", true).error);
         assertNotNull(invoke("insertText", null).error);
+        assertNotNull(invoke("insertDiagram", true).error);
+        assertNotNull(invoke("insertDiagram", "").error);
+    }
+
+    @Test public void invalidDiagramInputDoesNotCallBridge() {
+        JsBridgeInterface bridge = mock(JsBridgeInterface.class);
+        Room room = new Room("synthetic-room", bridge, 160, false);
+        for (String[] args : new String[][]{
+                {null, "# Root"}, {"unsupported", "# Root"}, {"markmap", null}, {"mermaid", " \n "}
+        }) {
+            Result<String> result = new Result<>();
+            room.insertDiagram(args[0], args[1], result);
+            assertEquals(1, result.calls);
+            assertEquals("InvalidDiagramParameters", result.error.getMessage());
+            assertNull(result.value);
+        }
+        room.insertDiagram("unsupported", "# Root", null);
+        verifyZeroInteractions(bridge);
     }
 }

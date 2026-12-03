@@ -41,8 +41,7 @@ public class StartActivity extends BaseActivity {
         Button imageBitmapButton = getButton(getString(R.string.appliance_plugin_image_bitmap));
         imageBitmapButton.setOnClickListener(v -> {
             Intent intent = new Intent(this, WindowAppliancePluginActivity.class);
-            intent.putExtra(SampleBaseActivity.EXTRA_ROOM_UUID, getString(R.string.room_uuid));
-            intent.putExtra(SampleBaseActivity.EXTRA_ROOM_TOKEN, getString(R.string.room_token));
+            intent.putExtra(SampleBaseActivity.EXTRA_NEW_DEMO_ROOM, true);
             intent.putExtra(SampleBaseActivity.EXTRA_ALLOW_IMAGE_BITMAP_FALLBACK, true);
             startActivity(intent);
         });

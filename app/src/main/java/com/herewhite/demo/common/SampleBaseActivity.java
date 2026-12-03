@@ -110,15 +110,20 @@ abstract public class SampleBaseActivity extends BaseActivity {
     }
 
     private void setupRoom() {
+        final int generation = roomGeneration;
         DemoAPI.Result result = new DemoAPI.Result() {
             @Override
             public void success(String uuid, String token) {
-                joinRoom(uuid, token);
+                runOnUiThread(() -> {
+                    if (isCurrentRoom(generation)) joinRoom(uuid, token);
+                });
             }
 
             @Override
             public void fail(String message) {
-                alert("创建房间失败", message);
+                runOnUiThread(() -> {
+                    if (isCurrentRoom(generation)) alert("创建房间失败", message);
+                });
             }
         };
 
@@ -167,8 +172,14 @@ abstract public class SampleBaseActivity extends BaseActivity {
                 @Override public void catchEx(SDKError error) {
                     roomHandler.post(() -> {
                         if (!isCurrentRoom(generation)) return;
-                        logRoomInfo("preload failed: " + error.getMessage());
+                        if ("PrepareTimeout".equals(error.getMessage())) {
+                            logRoomInfo("Bridge preparation timed out, continuing with joinRoom");
+                            joinPreparedRoom(roomParams, generation);
+                            return;
+                        }
+                        logRoomInfo("Bridge preparation failed: " + error.getMessage());
                         connectionGuard.onJoinFailed();
+                        alert("白板准备失败", error.getMessage());
                     });
                 }
             });

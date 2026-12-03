@@ -383,14 +383,31 @@ public class Room extends Displayer {
         });
     }
 
-    /** Insert a Markmap or Mermaid diagram in the focused view. */
-    public void insertDiagram(String kind, String source, Promise<String> promise) {
-        String uuid = java.util.UUID.randomUUID().toString();
+    /**
+     * Inserts a diagram in the focused whiteboard view at its camera center.
+     * Requires a connected, writable room and both
+     * {@link WhiteSdkConfiguration#setEnableAppliancePlugin(boolean)} and
+     * {@link WhiteSdkConfiguration#setEnableApplianceDiagrams(boolean)}.
+     * The initial size is 400 by 260 in whiteboard coordinates. Markmap uses the
+     * tree layout and cards theme.
+     *
+     * @param kind case-sensitive diagram kind, either {@code "markmap"} or {@code "mermaid"}
+     * @param source non-blank Markdown for Markmap or Mermaid source without code fences
+     * @param promise optional completion callback that receives the diagram ID or an SDK error
+     */
+    public void insertDiagram(@NonNull String kind, @NonNull String source,
+                              @Nullable Promise<String> promise) {
+        if ((!"markmap".equals(kind) && !"mermaid".equals(kind))
+                || source == null || source.trim().isEmpty()) {
+            if (promise != null) promise.catchEx(new SDKError("InvalidDiagramParameters"));
+            return;
+        }
+        String uuid = UUID.randomUUID().toString();
         bridge.callHandler("room.insertDiagram", new Object[]{kind, source, uuid}, (OnReturnValue<Object>) value -> {
             if (promise == null) return;
             SDKError error = bridgeResponseError(value);
             if (error != null) promise.catchEx(error);
-            else if (value instanceof String) promise.then((String) value);
+            else if (value instanceof String && !((String) value).isEmpty()) promise.then((String) value);
             else promise.catchEx(new SDKError("Expected diagram identifier"));
         });
     }

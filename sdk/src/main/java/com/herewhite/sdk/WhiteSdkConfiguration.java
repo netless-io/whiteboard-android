@@ -45,7 +45,8 @@ public class WhiteSdkConfiguration extends WhiteObject {
 
     /**
      * SDK 构造时后台预加载的 App 类。未配置或空列表时关闭；非空列表显式开启。
-     * 可选值大小写固定：Slide、Presentation、MediaPlayer、DocsViewer。
+     * 可选值区分大小写，包括 Slide、Presentation、Plyr、Quill 和 LittleBoard。
+     * 兼容名称 DocsViewer 和 MediaPlayer 分别映射到 Presentation 和 Plyr。
      * 仅加载类，不创建 App 或加载课件内容，独立于 enableModelPreload。
      */
     public void setPreloadBuiltinApps(List<String> kinds) {
@@ -688,6 +689,7 @@ public class WhiteSdkConfiguration extends WhiteObject {
      */
     public void setEnablePreLoadAppliancePlugin(boolean enabled) { enablePreLoadAppliancePlugin = enabled; }
 
+    /** 为 {@link Room#insertDiagram(String, String, Promise)} 启用图表支持。默认 false，需要同时启用教具插件。 */
     public void setEnableApplianceDiagrams(boolean enabled) { enableApplianceDiagrams = enabled; }
 
     public boolean isEnableApplianceDiagrams() { return enableApplianceDiagrams; }
