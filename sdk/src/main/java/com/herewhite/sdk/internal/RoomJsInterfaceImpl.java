@@ -1,4 +1,5 @@
 package com.herewhite.sdk.internal;
+import com.herewhite.sdk.domain.ActionQueueEvent;
 import com.herewhite.sdk.LifecycleHost;
 
 import android.webkit.JavascriptInterface;
@@ -6,6 +7,7 @@ import android.webkit.JavascriptInterface;
 import androidx.annotation.Nullable;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonObject;
 import com.herewhite.sdk.domain.EventEntry;
 import com.herewhite.sdk.domain.FrameError;
 import com.herewhite.sdk.domain.RoomPhase;
@@ -24,6 +26,34 @@ public class RoomJsInterfaceImpl {
 
     public void setRoom(RoomDelegate room) {
         this.room = room;
+    }
+
+
+    @JavascriptInterface
+    public void fireIllusionQueuePressure(Object input) {
+        dispatchQueueEvent(input, ActionQueueEvent.Pressure::new, RoomDelegate::fireIllusionQueuePressure);
+    }
+
+    @JavascriptInterface
+    public void fireActionQueueError(Object input) {
+        dispatchQueueEvent(input, ActionQueueEvent.Error::new, RoomDelegate::fireActionQueueError);
+    }
+
+    @JavascriptInterface
+    public void fireActionFrameResult(Object input) {
+        dispatchQueueEvent(input, ActionQueueEvent.FrameResult::new, RoomDelegate::fireActionFrameResult);
+    }
+
+    private interface QueueParser<T> { T parse(JsonObject data); }
+    private interface QueueDelivery<T> { void deliver(RoomDelegate room, T event); }
+
+    private <T> void dispatchQueueEvent(Object input, QueueParser<T> parse, QueueDelivery<T> deliver) {
+        final RoomDelegate destination = room;
+        if (destination == null || lifecycle == null || !lifecycle.acceptsRoomEvent(input)) return;
+        Object args = lifecycle.unwrap(input, true);
+        if (!(args instanceof String)) return;
+        new JsCallWrapper(() -> deliver.deliver(destination, parse.parse(gson.fromJson((String) args, JsonObject.class))),
+                "Invalid upload queue event").run();
     }
 
     @JavascriptInterface

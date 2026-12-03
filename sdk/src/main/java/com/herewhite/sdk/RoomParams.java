@@ -76,6 +76,13 @@ public class RoomParams extends WhiteObject {
     private AppliancePluginOptions appliancePluginOptions;
 
     private ActionQueueOptions actionQueue;
+    private boolean enableActionFrameResult;
+
+    /** Opt in to per-frame upload results before joining. Disabled by default. */
+    public void setEnableActionFrameResult(boolean enabled) { enableActionFrameResult = enabled; }
+
+    public boolean isEnableActionFrameResult() { return enableActionFrameResult; }
+
 
     /** Configure upload scheduling before joining; null preserves legacy behavior. */
     public void setActionQueue(ActionQueueOptions options) { actionQueue = options; }

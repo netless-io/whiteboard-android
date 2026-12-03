@@ -345,7 +345,10 @@ public final class LifecycleHost {
         if (callbacks != null) for (OnReturnValue<String> callback : callbacks) callback.onValue(value);
     }
     public synchronized boolean acceptsInitializationEvent(Object input) {
-        if (!("joining".equals(state) || "active".equals(state)) || unwrap(input, true) == REJECTED) return false;
+        return ("joining".equals(state) || "active".equals(state)) && acceptsRoomEvent(input);
+    }
+    public synchronized boolean acceptsRoomEvent(Object input) {
+        if ("idle".equals(state) || unwrap(input, true) == REJECTED) return false;
         try {
             JSONObject envelope = input instanceof JSONObject ? (JSONObject) input : new JSONObject(String.valueOf(input));
             return envelope.getJSONObject("scope").getLong("generation") > 0;
@@ -453,6 +456,9 @@ public final class LifecycleHost {
     final class ScopedBridge implements JsBridgeInterface {
         private final long target;
         ScopedBridge(long target) { this.target = target; }
+        boolean acceptsRoomEvents() {
+            synchronized (LifecycleHost.this) { return valid() && !"idle".equals(state); }
+        }
         boolean valid() { synchronized (LifecycleHost.this) { return !invalid && generation == target; } }
         public void addJavascriptObject(Object object, String namespace) { raw.addJavascriptObject(object, namespace); }
         public <T> void callHandler(String method, Object[] args, OnReturnValue<T> callback) {

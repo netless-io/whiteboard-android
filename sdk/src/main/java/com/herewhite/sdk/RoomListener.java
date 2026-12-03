@@ -1,5 +1,6 @@
 package com.herewhite.sdk;
 
+import com.herewhite.sdk.domain.ActionQueueEvent;
 import com.herewhite.sdk.domain.RoomPhase;
 import com.herewhite.sdk.domain.RoomState;
 
@@ -10,6 +11,13 @@ import com.herewhite.sdk.domain.RoomState;
  * 房间事件回调接口。
  */
 public interface RoomListener {
+
+    default void onIllusionQueuePressure(ActionQueueEvent.Pressure event) {}
+
+    default void onActionQueueError(ActionQueueEvent.Error event) {}
+
+    default void onActionFrameResult(ActionQueueEvent.FrameResult event) {}
+
 
     /**
      * 房间连接状态变化回调。
