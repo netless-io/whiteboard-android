@@ -18,15 +18,26 @@ public class SDKError extends Exception {
 
     static Gson gson = new Gson();
     private final String jsStack;
+    @Nullable private final String code;
 
     public SDKError(String message) {
-        super(message);
-        jsStack = "Native Error";
+        this(message, "Native Error");
     }
 
     public SDKError(String message, String jsStack) {
+        this(message, jsStack, null);
+    }
+
+    public SDKError(String message, String jsStack, @Nullable String code) {
         super(message);
         this.jsStack = jsStack;
+        this.code = code;
+    }
+
+    /** Bridge 返回的字符串错误码。 */
+    @Nullable
+    public String getCode() {
+        return code;
     }
 
     public static @Nullable
@@ -57,7 +68,15 @@ public class SDKError extends Exception {
             if (jsonObject.getAsJsonObject("__error").has("jsStack")) {
                 jsStack = jsonObject.getAsJsonObject("__error").get("jsStack").getAsString();
             }
-            return new SDKError(msg, jsStack);
+            JsonObject payload = jsonObject.getAsJsonObject("__error");
+            String code = null;
+            if (payload.has("code") && payload.get("code").isJsonPrimitive()
+                    && payload.getAsJsonPrimitive("code").isString()) {
+                code = payload.get("code").getAsString();
+            } else if ("StaleScope".equals(msg)) {
+                code = msg;
+            }
+            return new SDKError(msg, jsStack, code);
         } else {
             return null;
         }
