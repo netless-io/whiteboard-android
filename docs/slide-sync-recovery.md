@@ -48,10 +48,14 @@ room.recoverSlideSync(appId, slideId, new Promise<Void>() {
 
 | code | 业务处理 |
 | --- | --- |
+| `SLIDE_SYNC_RECOVERY_INVALID_ARGUMENT` | `appId` 或 `slideId` 为空。使用同一次失败通知中的两个非空 ID。 |
 | `SLIDE_SYNC_RECOVERY_NOT_READY` | 房间、窗口或 Slide 尚未完成初始化。等待入房或初始化完成后，由业务再次请求；SDK 不会自动补发这次调用。 |
+| `SLIDE_SYNC_RECOVERY_UNAVAILABLE` | 当前没有可用的待补记录，例如记录已过期或操作缓存达到上限。停止对这次记录反复重试，等待有效同步状态或新的失败通知。 |
 | `SLIDE_SYNC_RECOVERY_INSTANCE_INVALIDATED` | 原窗口、原实例或该次初始化已失效，结束这个实例的恢复提示。 |
-| `SLIDE_SYNC_RECOVERY_CANCELLED` | 当前恢复被更新的目标取代；后续翻页由同步流程处理。 |
+| `SLIDE_SYNC_RECOVERY_CANCELLED` | 本次恢复已取消，可能因目标更新、连接状态变化或实例销毁。按当前房间状态处理；该码不代表恢复成功。 |
 | `RESOURCE_ERROR` | 恢复过程中资源再次失败，业务可继续提供手动重试。 |
+
+待补记录从失败时起保留 120 秒，最多缓存 256 条页内操作；记录过期或再接收操作时已达到上限会清掉记录。因此，即使房间保持连接、两个 ID 仍有效，长时间后点击恢复也可能返回 `UNAVAILABLE`。若目标页已经渲染成功，调用仍可能直接成功，不会仅因超过 120 秒而失败。
 
 完整结果以 `SDKError.getCode()` 返回的 Bridge 字符串错误码为准。
 
