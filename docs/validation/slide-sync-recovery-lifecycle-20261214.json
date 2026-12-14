@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-14",
+  "bridgeCommit": "3b2290de334398083d9d9c161581f2d15369ba41",
+  "appSlide": "0.2.112",
+  "sourceFiles": {
+    "sdk/src/main/java/com/herewhite/sdk/LifecycleHost.java": "8d93d08ba084f2105cfb8be414e57f90f02e46d4af9193d0d8871b66dea05738",
+    "sdk/src/androidTest/java/com/herewhite/sdk/SlideSyncRecoveryLifecycleTest.java": "6ffbb1e185ddf1de4f0ed3f5601a62db4a94a40128d41a60cd655f1f220b0e95"
+  },
+  "coverageLimits": [
+    "No physical-device rerun for this change",
+    "Controlled Bridge/transport failure, not an actual renderer process kill"
+  ],
+  "unitTests": {
+    "total": 198,
+    "passed": 197,
+    "skipped": 1,
+    "failures": 0
+  },
+  "recoveryInstrumentation": {
+    "passed": 8,
+    "platform": "Android API 27 emulator",
+    "productionClasses": [
+      "Room",
+      "LifecycleHost"
+    ],
+    "scenarios": [
+      "renderer-equivalent host destroy and late replies",
+      "multiple pending recoveries",
+      "dispatch exception and successful next recovery",
+      "normal success followed by destruction",
+      "business completion exception remains observable",
+      "host loss before handshake",
+      "leave and late recovery reply",
+      "host loss wins over later dispatch failure"
+    ]
+  },
+  "builds": [
+    "release AAR",
+    "debug Android test APK"
+  ],
+  "artifacts": [
+    {
+      "file": "sdk-release.aar",
+      "sha256": "a51c4415115391da519477c51d1f7c61b64fc641b5af046fd79e7f29e4007773"
+    },
+    {
+      "file": "sdk-debug-androidTest.apk",
+      "sha256": "dc236d0fa46a54dfb45f1555a470a5e3710d1ceb352bd354e514d19ea484ffe7"
+    }
+  ]
+}

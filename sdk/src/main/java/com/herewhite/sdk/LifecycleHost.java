@@ -45,6 +45,57 @@ public final class LifecycleHost {
     private final List<Runnable> ready = new ArrayList<>();
     private List<OnReturnValue<String>> closing;
     private String closeResult;
+    private final List<SlideSyncRecovery<?>> slideSyncRecoveries = new ArrayList<>();
+    private final class SlideSyncRecovery<T> {
+        private final long roomGeneration;
+        private final long document;
+        private OnReturnValue<T> callback;
+        private RuntimeException callbackException;
+
+        SlideSyncRecovery(long target, OnReturnValue<T> callback) {
+            roomGeneration = target;
+            document = documentEpoch;
+            this.callback = callback;
+        }
+        boolean canDispatch() {
+            synchronized (LifecycleHost.this) {
+                if (callback == null) return false;
+                if (!invalid && generation == roomGeneration && documentEpoch == document) return true;
+            }
+            cancel("SLIDE_SYNC_RECOVERY_INSTANCE_INVALIDATED");
+            return false;
+        }
+        void complete(T value) { complete(value, false); }
+        private void complete(T value, boolean deferred) {
+            OnReturnValue<T> completion;
+            synchronized (LifecycleHost.this) {
+                completion = callback;
+                if (completion == null) return;
+                callback = null;
+                slideSyncRecoveries.remove(this);
+            }
+            if (deferred) {
+                handler.post(() -> completion.onValue(value));
+                return;
+            }
+            try { completion.onValue(value); }
+            catch (RuntimeException error) { callbackException = error; throw error; }
+        }
+        @SuppressWarnings("unchecked")
+        void cancel(String code) { complete((T) slideSyncRecoveryError(code), true); }
+        @SuppressWarnings("unchecked")
+        void dispatchFailed(RuntimeException error) {
+            if (error == callbackException) { callbackException = null; throw error; }
+            complete((T) slideSyncRecoveryError("SLIDE_SYNC_RECOVERY_FAILED"));
+        }
+    }
+
+    private void cancelSlideSyncRecoveries(String code) {
+        for (SlideSyncRecovery<?> request : new ArrayList<>(slideSyncRecoveries)) request.cancel(code);
+    }
+    private static String slideSyncRecoveryError(String code) {
+        return "{\"__error\":{\"message\":\"" + code + "\",\"code\":\"" + code + "\"}}";
+    }
     // Coordinate live Views without keeping abandoned Views/Activities alive.
     private static final Map<String, WeakReference<LifecycleHost>> owners = new HashMap<>();
     private static final Map<String, Replacement> replacements = new HashMap<>();
@@ -285,7 +336,13 @@ public final class LifecycleHost {
     }
     @SuppressWarnings("unchecked")
     private <T> void send(long target, String method, Object[] args, OnReturnValue<T> callback) {
+        send(target, method, args, callback, null);
+    }
+    @SuppressWarnings("unchecked")
+    private <T> void send(long target, String method, Object[] args, OnReturnValue<T> callback,
+                          SlideSyncRecovery<T> recovery) {
         whenReady(() -> {
+            if (recovery != null && !recovery.canDispatch()) return;
             Map<String,Object> marker = new HashMap<>(); marker.put("__whiteScope", scope(target));
             Object[] scoped = new Object[(args == null ? 0 : args.length) + 1]; scoped[0] = new JSONObject(marker);
             if (args != null) System.arraycopy(args, 0, scoped, 1, args.length);
@@ -294,8 +351,22 @@ public final class LifecycleHost {
                 if (value == REJECTED) { if (callback != null) callback.onValue((T) error("StaleScope")); return; }
                 callback.onValue((T) value);
             };
-            raw.callHandler(method, scoped, response);
+            if (recovery == null) raw.callHandler(method, scoped, response);
+            else {
+                try { raw.callHandler(method, scoped, response); }
+                catch (RuntimeException error) { recovery.dispatchFailed(error); }
+            }
         });
+    }
+    @SuppressWarnings("unchecked")
+    private <T> void sendSlideSyncRecovery(long target, Object[] args, OnReturnValue<T> callback) {
+        SlideSyncRecovery<T> recovery;
+        synchronized (this) {
+            recovery = current(target) ? new SlideSyncRecovery<>(target, callback) : null;
+            if (recovery != null) slideSyncRecoveries.add(recovery);
+        }
+        if (recovery == null) { callback.onValue((T) error("StaleScope")); return; }
+        send(target, "room.recoverSlideSync", args, recovery::complete, recovery);
     }
     private static String error(String code) { return "{\"__error\":{\"message\":\"" + code + "\"}}"; }
     private void cancelJoinDeadline() {
@@ -324,6 +395,7 @@ public final class LifecycleHost {
         if (closing != null) { if (callback != null) closing.add(callback); return; }
         if ("idle".equals(state)) { if (callback != null) callback.onValue("{\"closed\":true}"); return; }
         state = "closing";
+        cancelSlideSyncRecoveries("SLIDE_SYNC_RECOVERY_CANCELLED");
         cancelJoinDeadline();
         closing = new ArrayList<>(); if (callback != null) closing.add(callback);
         Pending cancel = pending; pending = null;
@@ -412,6 +484,7 @@ public final class LifecycleHost {
     public synchronized void invalidate() {
         if (invalid) return;
         invalid = true; state = "blocked"; ready.clear();
+        cancelSlideSyncRecoveries("SLIDE_SYNC_RECOVERY_INSTANCE_INVALIDATED");
         documentEpoch++;
         cancelJoinDeadline();
         if (leaveDeadline != null) handler.removeCallbacks(leaveDeadline);
@@ -473,6 +546,10 @@ public final class LifecycleHost {
                 }
             }
             if (method.equals("sdk.newWhiteSdk")) sdkInitArgs = args;
+            if (method.equals("room.recoverSlideSync") && callback != null) {
+                sendSlideSyncRecovery(target, args, callback);
+                return;
+            }
             send(target, method, args, callback);
         }
         public <T> void callHandler(String method, OnReturnValue<T> callback) { callHandler(method, null, callback); }

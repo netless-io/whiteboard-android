@@ -62,3 +62,5 @@ room.recoverSlideSync(appId, slideId, new Promise<Void>() {
 ## 验证
 
 本次固定 Native 源码和实际安装包的验证记录见 [真机验收记录](validation/slide-sync-recovery-3b2290d.json)。
+
+2026-12-14 补齐 Android 恢复请求的生命周期收尾。恢复在正常回包、投递异常、离房或宿主失效时只结束一次；宿主失效通知在清理完成后交付，迟到回包不会再次通知。197 项单测通过、1 项跳过，Release AAR 和测试 APK 构建通过；本地 API 27 模拟器上的 8 项原生恢复测试通过，包括销毁、投递异常及业务回调自身抛错。测试使用生产 `Room`、`LifecycleHost` 和受控 Bridge，无服务器依赖；不代表当前源码已通过真机渲染进程退出验收。详见[本轮验证记录](validation/slide-sync-recovery-lifecycle-20261214.json)。
