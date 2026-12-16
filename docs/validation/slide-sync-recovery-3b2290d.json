@@ -1,0 +1,187 @@
+{
+  "date": "2026-12-11",
+  "bridgeCommit": "3b2290de334398083d9d9c161581f2d15369ba41",
+  "appSlide": "0.2.112",
+  "windowManager": "1.0.30",
+  "whiteWebSdk": "2.16.66",
+  "nativeRuntimeCommit": "d3b2022ea16fc1768b9ced2c911d7c7faffd342d",
+  "nativeJavaTree": "c168fb7d65955ee92124d4464a10c82dcfba37ef",
+  "sdkVersion": "2.16.140",
+  "artifacts": [
+    {
+      "artifact": "whiteboard-android-pr31-release-3b2290d.aar",
+      "sha256": "d23dc2601903966e373e76fa7905976ba3b203b4fb408f6af352921b63967681",
+      "matchedBridgeFiles": 13
+    },
+    {
+      "artifact": "whiteboard-android-pr31-debug-3b2290d.apk",
+      "sha256": "6e87a59fa6746fc77e2cf80e31cb60e466c93320b0ddfb408f850035c28b07a1",
+      "matchedBridgeFiles": 13
+    }
+  ],
+  "installedApksMatchBuild": true,
+  "unitTests": {
+    "tests": 198,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1
+  },
+  "tests": [
+    {
+      "device": "MI PAD 2",
+      "android": "5.1",
+      "webView": "57.0.2987.132",
+      "mode": "recover",
+      "status": "passed",
+      "started": "2026-12-11T04:02:20.076Z",
+      "finished": "2026-12-11T04:03:02.582Z",
+      "callback": {
+        "appIdMatched": true,
+        "slideIdPresent": true,
+        "pageIndex": 4,
+        "isPreload": false,
+        "attempts": 4,
+        "readerWritable": false
+      },
+      "heldRequests": 0,
+      "teacherPages": [],
+      "recoveryCode": "recovered",
+      "studentPage": 4,
+      "screenshotSha256": "bd070295a26d8ea2d3ae4299372945548712b69e2a31065d1a396b57e8cc1771"
+    },
+    {
+      "device": "MI PAD 2",
+      "android": "5.1",
+      "webView": "57.0.2987.132",
+      "mode": "follow",
+      "status": "passed",
+      "started": "2026-12-11T04:03:02.582Z",
+      "finished": "2026-12-11T04:03:47.190Z",
+      "callback": {
+        "appIdMatched": true,
+        "slideIdPresent": true,
+        "pageIndex": 4,
+        "isPreload": false,
+        "attempts": 4,
+        "readerWritable": false
+      },
+      "heldRequests": 1,
+      "teacherPages": [
+        5,
+        6
+      ],
+      "recoveryCode": "SLIDE_SYNC_RECOVERY_CANCELLED",
+      "studentPage": 6,
+      "screenshotSha256": "668c484362ecc5ec2d4704726693ff89a1d3e162135132e7be0af0203e0cec3d"
+    },
+    {
+      "device": "Redmi Note 4X",
+      "android": "7.0",
+      "webView": "64.0.3282.137",
+      "mode": "recover",
+      "status": "passed",
+      "started": "2026-12-11T03:59:57.063Z",
+      "finished": "2026-12-11T04:00:38.999Z",
+      "callback": {
+        "appIdMatched": true,
+        "slideIdPresent": true,
+        "pageIndex": 4,
+        "isPreload": false,
+        "attempts": 4,
+        "readerWritable": false
+      },
+      "heldRequests": 0,
+      "teacherPages": [],
+      "recoveryCode": "recovered",
+      "studentPage": 4,
+      "screenshotSha256": "ef4f364c4fc3fcfc7a05d8e91638e163046c3fdbc3a7a25dc89df4261a236605"
+    },
+    {
+      "device": "Redmi Note 4X",
+      "android": "7.0",
+      "webView": "64.0.3282.137",
+      "mode": "follow",
+      "status": "passed",
+      "started": "2026-12-11T04:00:39.000Z",
+      "finished": "2026-12-11T04:01:27.779Z",
+      "callback": {
+        "appIdMatched": true,
+        "slideIdPresent": true,
+        "pageIndex": 4,
+        "isPreload": false,
+        "attempts": 4,
+        "readerWritable": false
+      },
+      "heldRequests": 1,
+      "teacherPages": [
+        5,
+        6
+      ],
+      "recoveryCode": "SLIDE_SYNC_RECOVERY_CANCELLED",
+      "studentPage": 6,
+      "screenshotSha256": "09978750c9bc3ca665973dac4d4e60b1c5098d8f420c0735ad5e918ee4255128"
+    },
+    {
+      "device": "MI 8 UD",
+      "android": "10",
+      "webView": "83.0.4103.101",
+      "mode": "recover",
+      "status": "passed",
+      "started": "2026-12-11T04:03:47.239Z",
+      "finished": "2026-12-11T04:04:32.034Z",
+      "callback": {
+        "appIdMatched": true,
+        "slideIdPresent": true,
+        "pageIndex": 4,
+        "isPreload": false,
+        "attempts": 4,
+        "readerWritable": false
+      },
+      "heldRequests": 0,
+      "teacherPages": [],
+      "recoveryCode": "recovered",
+      "studentPage": 4,
+      "screenshotSha256": "ca4524948f95156f3bb80eab66391f522d67b62a9b2dbbc372abac624a715d54"
+    },
+    {
+      "device": "MI 8 UD",
+      "android": "10",
+      "webView": "83.0.4103.101",
+      "mode": "follow",
+      "status": "passed",
+      "started": "2026-12-11T04:04:32.035Z",
+      "finished": "2026-12-11T04:05:21.589Z",
+      "callback": {
+        "appIdMatched": true,
+        "slideIdPresent": true,
+        "pageIndex": 4,
+        "isPreload": false,
+        "attempts": 4,
+        "readerWritable": false
+      },
+      "heldRequests": 1,
+      "teacherPages": [
+        5,
+        6
+      ],
+      "recoveryCode": "SLIDE_SYNC_RECOVERY_CANCELLED",
+      "studentPage": 6,
+      "screenshotSha256": "af6022c87f9703b72c509298fddb147e054bf198f6ead91153ee5927d2e25ce5"
+    }
+  ],
+  "passed": 6,
+  "failed": 0,
+  "visualVerification": "All six screenshots inspected; page 4 displays 学习小目标; page 6 displays 故事新说.",
+  "runtimeScope": "Native callbacks and Native Room.recoverSlideSync, with delayed host action. Read-only student and separate writable teacher. Default courseware cache for normal recovery; disabled cache for pending-recovery scenario. Controlled HTTP 503 only for page-4 JSON.",
+  "coverageLimits": [
+    "No physical device test for the default 150-second lazy setup timeout.",
+    "No real full-device network outage test.",
+    "WB-489 renderStart/renderEnd APIs are outside this PR."
+  ],
+  "cleanup": {
+    "roomsDisabled": 8,
+    "recordingEnabled": false,
+    "privateLocalFixturesRemaining": 0
+  },
+  "harnessNotes": "Cloud transports required different private fixture transfer paths; transfer failures occurred before SDK construction, were retained locally, corrected, and rerun without changing the APK."
+}

@@ -134,7 +134,21 @@ public class SdkJsInterfaceImpl {
             if (jsonObject != null) {
                 String url = jsonObject.optString("url");
                 String message = jsonObject.optString("message");
-                slideListener.onSlideResourceMaxRetries(url, message);
+                Object appId = jsonObject.opt("appId");
+                Object slideId = jsonObject.opt("slideId");
+                Object rawPage = jsonObject.opt("pageIndex");
+                Object preload = jsonObject.opt("isPreload");
+                Integer pageIndex = null;
+                if (rawPage instanceof Number) {
+                    double page = ((Number) rawPage).doubleValue();
+                    if (page >= 1 && page <= Integer.MAX_VALUE && page == Math.floor(page)) {
+                        pageIndex = (int) page;
+                    }
+                }
+                slideListener.onSlideResourceMaxRetries(url, message,
+                        appId instanceof String ? (String) appId : null,
+                        slideId instanceof String ? (String) slideId : null,
+                        pageIndex, preload instanceof Boolean ? (Boolean) preload : null);
             }
         }
     }

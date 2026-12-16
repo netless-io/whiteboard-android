@@ -1585,6 +1585,33 @@ public class Room extends Displayer {
         });
     }
 
+    /** 使用同一次资源失败回调中的两个 ID 恢复课件，错误码通过 SDKError.getCode() 获取。 */
+    public void recoverSlideSync(@NonNull String appId, @NonNull String slideId, @NonNull Promise<Void> promise) {
+        if (promise == null) {
+            throw new IllegalArgumentException("promise is null");
+        }
+        if (appId == null || appId.trim().isEmpty() || slideId == null || slideId.trim().isEmpty()) {
+            promise.catchEx(new SDKError("appId and slideId are required", "Native Error", "SLIDE_SYNC_RECOVERY_INVALID_ARGUMENT"));
+            return;
+        }
+        bridge.callHandler("room.recoverSlideSync", new Object[]{appId, slideId}, (String value) -> {
+            SDKError error;
+            try {
+                JsonObject result = gson.fromJson(value, JsonObject.class);
+                error = result == null ? new SDKError("Invalid Slide recovery response", "Native Error", "SLIDE_SYNC_RECOVERY_FAILED")
+                        : SDKError.promiseError(result);
+            } catch (RuntimeException malformed) {
+                error = new SDKError("Invalid Slide recovery response", "Native Error", "SLIDE_SYNC_RECOVERY_FAILED");
+            }
+            if (error != null) {
+                promise.catchEx(error);
+            } else {
+                promise.then(null);
+            }
+        });
+    }
+
+
     /**
      * 默认情况下，所有同步消息会按比较平滑的速度处理，以此保证观感的流畅性。
      * 如果设置此项为 ``true``，则所有消息一经收到立刻处理，从而保证同步的实时性。

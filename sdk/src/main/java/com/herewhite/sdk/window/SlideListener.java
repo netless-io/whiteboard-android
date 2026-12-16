@@ -1,5 +1,7 @@
 package com.herewhite.sdk.window;
 
+import androidx.annotation.Nullable;
+
 import com.herewhite.sdk.ResultCaller;
 import com.herewhite.sdk.WhiteSdkConfiguration;
 import com.herewhite.sdk.domain.SlideErrorType;
@@ -49,6 +51,16 @@ public interface SlideListener {
      * @param message  错误信息。
      */
     default void onSlideResourceMaxRetries(String url, String message) {
+    }
+
+    /**
+     * Slide 资源加载重试耗尽时的课件上下文。页码从 1 开始，缺失或不关联页面时为 null。
+     * 当 isPreload 为 false 且两个 ID 齐全时，可用 Room.recoverSlideSync 恢复该课件。
+     */
+    default void onSlideResourceMaxRetries(String url, String message, @Nullable String appId,
+                                            @Nullable String slideId, @Nullable Integer pageIndex,
+                                            @Nullable Boolean isPreload) {
+        onSlideResourceMaxRetries(url, message);
     }
 
     /**

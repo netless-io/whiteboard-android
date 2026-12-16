@@ -232,6 +232,34 @@ public class RoomTest extends TestCase {
         verify(mockJsBridgeInterface).callHandler(eq("room.state.getRoomState"), (OnReturnValue<Object>) any());
     }
 
+    public void testRecoverSlideSyncPreservesIdsAndErrorCodes() {
+        for (String[] fixture : new String[][] {
+                {"{}", null},
+                {"{\"__error\":{\"code\":\"RESOURCE_ERROR\",\"message\":\"HTTP 503\"}}", "RESOURCE_ERROR"},
+                {"{\"__error\":{\"message\":\"StaleScope\"}}", "StaleScope"},
+                {"null", "SLIDE_SYNC_RECOVERY_FAILED"}
+        }) {
+            JsBridgeInterface fixtureBridge = mock(JsBridgeInterface.class);
+            Room room = new Room(UUID, fixtureBridge, densityDpi, false);
+            int[] replies = {0};
+            room.recoverSlideSync("app", "slide", new Promise<Void>() {
+                @Override public void then(Void value) {
+                    assertNull(fixture[1]);
+                    assertNull(value);
+                    replies[0]++;
+                }
+                @Override public void catchEx(SDKError error) {
+                    assertEquals(fixture[1], error.getCode());
+                    replies[0]++;
+                }
+            });
+            ArgumentCaptor<OnReturnValue> callback = ArgumentCaptor.forClass(OnReturnValue.class);
+            verify(fixtureBridge).callHandler(eq("room.recoverSlideSync"), aryEq(new Object[]{"app", "slide"}), callback.capture());
+            callback.getValue().onValue(fixture[0]);
+            assertEquals(1, replies[0]);
+        }
+    }
+
     public void testQuerySlidePageState() {
         mRoom.querySlidePageState(IGNORE_PROMISE);
         verify(mockJsBridgeInterface).callHandler(eq("room.querySlidePageState"), aryEq(new Object[]{null}), (OnReturnValue<Object>) any());
