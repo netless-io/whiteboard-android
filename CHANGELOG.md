@@ -1,3 +1,10 @@
+## [2.16.141] - 2026-12-17
+
+- Keep participants on the same slide when the presenter advances again as the last animation ends.
+- Include the affected app, slide, page and preload status in the resource retry callback. Use `Room.recoverSlideSync` to resume synchronization after the resource becomes available.
+- Settle pending recovery requests when the room closes or the host is destroyed.
+- Embed Bridge `7e4a8a9` with app-slide `0.2.113` and Slide `1.4.68`.
+
 ## [2.16.140] - 2026-12-03
 
 - Expose local upload queue pressure, errors, length, and opt-in frame results.
