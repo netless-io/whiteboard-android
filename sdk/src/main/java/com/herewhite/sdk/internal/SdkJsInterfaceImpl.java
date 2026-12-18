@@ -170,6 +170,32 @@ public class SdkJsInterfaceImpl {
     }
 
     @JavascriptInterface
+    public void slideRenderStart(Object input) {
+        dispatchSlideRender(input, true);
+    }
+
+    @JavascriptInterface
+    public void slideRenderEnd(Object input) {
+        dispatchSlideRender(input, false);
+    }
+
+    private void dispatchSlideRender(Object input, boolean started) {
+        final SlideListener listener = slideListener;
+        if (listener == null) return;
+        if (lifecycle != null && !lifecycle.acceptsInitializationEvent(input)) return;
+        JSONObject payload = convertToJsonOrNull(lifecycle == null ? input : lifecycle.unwrapRoomEvent(input));
+        if (payload == null) return;
+        String appId = readSlideAppId(payload);
+        int pageIndex = readSlideIndex(payload.opt("pageIndex"));
+        if (appId == null || pageIndex < 1) return;
+        if (started) {
+            listener.onSlideRenderStart(appId, pageIndex);
+        } else {
+            listener.onSlideRenderEnd(appId, pageIndex);
+        }
+    }
+
+    @JavascriptInterface
     public void unifiedPageStateChange(Object input) {
         Object scopedArgs = input;
         if (lifecycle != null) { scopedArgs = lifecycle.unwrap(input, true); if (scopedArgs == LifecycleHost.REJECTED) { return; } }
@@ -279,14 +305,23 @@ public class SdkJsInterfaceImpl {
             String errorType = jsonObject.optString("errorType");
             String errorMsg = jsonObject.optString("errorMsg");
             String slideId = jsonObject.optString("slideId");
-            Object rawIndex = jsonObject.opt("slideIndex");
-            double numericIndex = rawIndex instanceof Number ? ((Number) rawIndex).doubleValue() : -1;
-            int slideIndex = numericIndex >= 0 && numericIndex <= Integer.MAX_VALUE
-                    && numericIndex == Math.floor(numericIndex) ? (int) numericIndex : -1;
+            int slideIndex = readSlideIndex(jsonObject.opt("slideIndex"));
             if (slideListener != null) {
-                slideListener.onSlideError(convertToSlideErrorType(errorType), errorMsg, slideId, slideIndex);
+                slideListener.onSlideError(convertToSlideErrorType(errorType), errorMsg, slideId, slideIndex,
+                        readSlideAppId(jsonObject));
             }
         }
+    }
+
+    @Nullable
+    private static String readSlideAppId(JSONObject payload) {
+        Object value = payload.opt("appId");
+        return value instanceof String && !((String) value).trim().isEmpty() ? (String) value : null;
+    }
+
+    private static int readSlideIndex(Object value) {
+        double index = value instanceof Number ? ((Number) value).doubleValue() : -1;
+        return index >= 0 && index <= Integer.MAX_VALUE && index == Math.floor(index) ? (int) index : -1;
     }
 
     private void handleSpecialNativeLog(JSONObject jsonObject) {

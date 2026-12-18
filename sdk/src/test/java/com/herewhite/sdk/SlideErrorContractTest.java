@@ -60,4 +60,63 @@ public class SlideErrorContractTest {
         JSONObject missing = error(); missing.remove("errorType"); emit(receiver, missing);
         assertEquals(SlideErrorType.UNKNOWN, type.get());
     }
+    @Test public void startAndEndUseOneBasedPagesAndOnlyAcceptValidPayloads() throws Exception {
+        SdkJsInterfaceImpl receiver = new SdkJsInterfaceImpl(null, mock(WhiteSdk.class));
+        java.util.List<String> seen = new java.util.ArrayList<>();
+        receiver.setSlideListener(new SlideListener() {
+            @Override public void onSlideRenderStart(String id, int page) {
+                seen.add("start " + id + " " + page);
+            }
+            @Override public void onSlideRenderEnd(String id, int page) {
+                seen.add("end " + id + " " + page);
+            }
+        });
+        JSONObject valid = new JSONObject().put("appId", "window-a").put("pageIndex", 1);
+        receiver.slideRenderStart(valid.toString());
+        receiver.slideRenderEnd(valid.toString());
+        for (Object value : new Object[]{0, -1, 1.5, "2", true, 2147483648L, JSONObject.NULL}) {
+            receiver.slideRenderStart(valid.put("pageIndex", value).toString());
+        }
+        receiver.slideRenderEnd(valid.put("pageIndex", 2).put("appId", " ").toString());
+        assertEquals(java.util.Arrays.asList("start window-a 1", "end window-a 1"), seen);
+    }
+
+    @Test public void extendedErrorGetsAppIdAndDispatchesOnce() throws Exception {
+        SdkJsInterfaceImpl receiver = new SdkJsInterfaceImpl(null, mock(WhiteSdk.class));
+        AtomicInteger extended = new AtomicInteger();
+        AtomicInteger legacy = new AtomicInteger();
+        AtomicReference<String> appId = new AtomicReference<>();
+        receiver.setSlideListener(new SlideListener() {
+            @Override public void onSlideError(SlideErrorType value, String message, String id, int position,
+                                               String app) {
+                extended.incrementAndGet();
+                appId.set(app);
+            }
+            @Override public void onSlideError(SlideErrorType value, String message, String id, int position) {
+                legacy.incrementAndGet();
+            }
+        });
+        emit(receiver, error().put("appId", "window-a"));
+        assertEquals("window-a", appId.get());
+        emit(receiver, error());
+        assertEquals(null, appId.get());
+        assertEquals(2, extended.get());
+        assertEquals(0, legacy.get());
+    }
+
+    @Test public void legacyErrorListenerGetsAnEnrichedErrorOnce() throws Exception {
+        SdkJsInterfaceImpl receiver = new SdkJsInterfaceImpl(null, mock(WhiteSdk.class));
+        AtomicInteger legacy = new AtomicInteger();
+        receiver.setSlideListener(new SlideListener() {
+            @Override public void onSlideError(SlideErrorType value, String message, String id, int position) {
+                legacy.incrementAndGet();
+                assertEquals(SlideErrorType.RESOURCE_ERROR, value);
+                assertEquals("render failed", message);
+                assertEquals("slide-id", id);
+                assertEquals(2, position);
+            }
+        });
+        emit(receiver, error().put("appId", "window-a").put("slideIndex", 2));
+        assertEquals(1, legacy.get());
+    }
 }
