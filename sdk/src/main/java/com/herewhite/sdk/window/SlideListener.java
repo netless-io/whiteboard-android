@@ -38,6 +38,20 @@ public interface SlideListener {
     default void onSlideError(SlideErrorType errorType, String errorMsg, String slideId, int slideIndex) {
     }
 
+    /** Slide 错误回调，appId 为出错的课件窗口 ID，无法确定窗口时为 null。 */
+    default void onSlideError(SlideErrorType errorType, String errorMsg, String slideId, int slideIndex,
+                              @Nullable String appId) {
+        onSlideError(errorType, errorMsg, slideId, slideIndex);
+    }
+
+    /** 本端开始渲染指定课件页，pageIndex 从 1 开始。 */
+    default void onSlideRenderStart(String appId, int pageIndex) {
+    }
+
+    /** 本端成功渲染指定课件页，pageIndex 从 1 开始。 */
+    default void onSlideRenderEnd(String appId, int pageIndex) {
+    }
+
     default void slideOpenUrl(String url) {
 
     }
