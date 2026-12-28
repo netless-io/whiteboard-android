@@ -394,6 +394,7 @@ public final class LifecycleHost {
         if (closeResult != null) { if (callback != null) callback.onValue(closeResult); return; }
         if (closing != null) { if (callback != null) closing.add(callback); return; }
         if ("idle".equals(state)) { if (callback != null) callback.onValue("{\"closed\":true}"); return; }
+        final boolean wasActive = "active".equals(state);
         state = "closing";
         cancelSlideSyncRecoveries("SLIDE_SYNC_RECOVERY_CANCELLED");
         cancelJoinDeadline();
@@ -401,13 +402,27 @@ public final class LifecycleHost {
         Pending cancel = pending; pending = null;
         if (cancel != null) cancel.fail(new SDKError("Cancelled"));
         List<OnReturnValue<String>> attempt = closing;
-        leaveDeadline = () -> finishLeave(target, attempt, error("LeaveTimeout"));
+        leaveDeadline = () -> {
+            if (wasActive) reportPendingLeaveTimeout(target, attempt);
+            else finishLeave(target, attempt, error("LeaveTimeout"));
+        };
         handler.postDelayed(leaveDeadline, 20000);
         try { send(target, "sdk.leaveRoom", null, (OnReturnValue<String>) value -> finishLeave(target, attempt, value)); }
         catch (RuntimeException error) {
             com.herewhite.sdk.internal.Logger.error("Previous room leave threw", error);
             finishLeave(target, attempt, error("LeaveFailed"));
         }
+    }
+    private synchronized void reportPendingLeaveTimeout(long target, List<OnReturnValue<String>> attempt) {
+        if (target != generation || closing != attempt) return;
+        leaveDeadline = null;
+        String timeout = "{\"__error\":{\"code\":\"LeavePending\",\"message\":\"LeaveTimeout\"}}";
+        closeResult = timeout;
+        List<OnReturnValue<String>> waiting = new ArrayList<>(attempt);
+        attempt.clear();
+        // The Bridge still owns this request. Its eventual reply alone
+        // restores the Room or confirms that it left.
+        for (OnReturnValue<String> callback : waiting) callback.onValue(timeout);
     }
     private synchronized void finishLeave(long target, List<OnReturnValue<String>> attempt, String value) {
         if (target != generation || closing != attempt) return;

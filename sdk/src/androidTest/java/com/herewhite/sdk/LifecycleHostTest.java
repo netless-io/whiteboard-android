@@ -190,6 +190,38 @@ public class LifecycleHostTest {
             host.destroy();
         });
     }
+    @Test public void nativeLeaveDeadlineWaitsForAuthoritativeBridgeReply() throws Exception {
+        Raw raw = new Raw();
+        LifecycleHost host = new LifecycleHost(raw);
+        main(host::claim);
+        activate(host, "pending-leave-" + System.nanoTime());
+        main(() -> {
+            raw.holdLeave = true;
+            AtomicInteger replies = new AtomicInteger();
+            host.leave(1, value -> {
+                assertEquals("LeavePending", SDKError.promiseError(value).getCode());
+                replies.incrementAndGet();
+            });
+            try {
+                java.lang.reflect.Field deadline = LifecycleHost.class.getDeclaredField("leaveDeadline");
+                deadline.setAccessible(true);
+                ((Runnable) deadline.get(host)).run();
+            } catch (Exception e) { throw new AssertionError(e); }
+            assertEquals(1, replies.get());
+            assertFalse(host.current(1));
+            host.leave(1, value -> assertEquals("LeavePending", SDKError.promiseError(value).getCode()));
+            assertEquals(1, raw.leaves);
+            raw.leaveError = "{\"__error\":{\"code\":\"LeaveRetryable\",\"message\":\"late SDK rejection\"}}";
+            raw.completeLeave.run();
+            assertTrue(host.current(1));
+            assertEquals(1, replies.get());
+            raw.leaveError = null;
+            raw.holdLeave = false;
+            host.leave(1, value -> assertNull(SDKError.promiseError(value)));
+            assertEquals(2, raw.leaves);
+            host.destroy();
+        });
+    }
     @Test public void timeoutReplacementFencesLateOldReply() throws Exception {
         Raw raw=new Raw();LifecycleHost host=new LifecycleHost(raw);main(host::claim);String key="leave-timeout-"+System.nanoTime();activate(host,key);raw.holdLeave=true;
         CountDownLatch joined=new CountDownLatch(1);
