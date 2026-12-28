@@ -235,8 +235,9 @@ public final class LifecycleHost {
             leave(localGeneration, value -> {
                 if (!request.current()) return;
                 SDKError error = SDKError.promiseError(value);
+                if (retainsRoom(error)) { request.finish(error); return; }
                 if (error != null) continueAfterFailedLeave(localGeneration, value);
-                OnReturnValue<String> closed = result -> {
+                Runnable closed = () -> {
                     if (!request.current()) return;
                     // One creation budget covers readiness, setup and join after both owners leave.
                     request.generation = begin(request::finish, request.timeout);
@@ -260,11 +261,13 @@ public final class LifecycleHost {
                     final long oldGeneration = old.generation;
                     old.leave(oldGeneration, result -> {
                         if (!request.current()) return;
-                        if (SDKError.promiseError(result) != null) old.continueAfterFailedLeave(oldGeneration, result);
-                        closed.onValue("{}");
+                        SDKError oldError = SDKError.promiseError(result);
+                        if (retainsRoom(oldError)) { request.finish(oldError); return; }
+                        if (oldError != null) old.continueAfterFailedLeave(oldGeneration, result);
+                        closed.run();
                     });
                 }
-                else closed.onValue("{}");
+                else closed.run();
             });
         });
     }
@@ -372,6 +375,9 @@ public final class LifecycleHost {
     private void cancelJoinDeadline() {
         if (joinDeadline != null) handler.removeCallbacks(joinDeadline);
         joinDeadline = null;
+    }
+    private static boolean retainsRoom(SDKError error) {
+        return error != null && ("LeavePending".equals(error.getCode()) || "LeaveRetryable".equals(error.getCode()));
     }
     private synchronized void continueAfterFailedLeave(long target, String result) {
         if (target != generation) return;

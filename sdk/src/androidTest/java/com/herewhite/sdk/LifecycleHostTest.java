@@ -222,16 +222,41 @@ public class LifecycleHostTest {
             host.destroy();
         });
     }
-    @Test public void timeoutReplacementFencesLateOldReply() throws Exception {
-        Raw raw=new Raw();LifecycleHost host=new LifecycleHost(raw);main(host::claim);String key="leave-timeout-"+System.nanoTime();activate(host,key);raw.holdLeave=true;
-        CountDownLatch joined=new CountDownLatch(1);
-        main(()->host.replace(key,new Object[]{},5000,()->{},g->{assertTrue(host.continueJoin(g,e->fail(e.getMessage())));assertTrue(host.finish(g,true));joined.countDown();},e->fail(e.getMessage())));
-        main(()->{
-            assertEquals(1,raw.leaves);
-            try { java.lang.reflect.Field deadline=LifecycleHost.class.getDeclaredField("leaveDeadline"); deadline.setAccessible(true); ((Runnable) deadline.get(host)).run(); }
-            catch(Exception e){throw new AssertionError(e);}
-        });
-        assertTrue(joined.await(2,TimeUnit.SECONDS));main(()->{raw.completeLeave.run();assertEquals(1,raw.recoveries);assertTrue(host.current(3));host.destroy();});
+    @Test public void replacementDoesNotRetireARoomWithPendingLeave() throws Exception {
+        for (boolean crossHost : new boolean[]{false, true}) {
+            Raw raw = new Raw();
+            LifecycleHost host = new LifecycleHost(raw);
+            LifecycleHost requester = crossHost ? new LifecycleHost(new Raw()) : host;
+            String key = "leave-timeout-" + System.nanoTime();
+            main(() -> { host.claim(); requester.claim(); });
+            activate(host, key);
+            raw.holdLeave = true;
+            CountDownLatch failed = new CountDownLatch(1);
+            main(() -> requester.replace(key, new Object[]{}, 5000, () -> fail("setup started"),
+                    g -> fail("join started"), error -> {
+                        assertEquals("LeavePending", error.getCode());
+                        failed.countDown();
+                    }));
+            main(() -> {
+                assertEquals(1, raw.leaves);
+                try {
+                    java.lang.reflect.Field deadline = LifecycleHost.class.getDeclaredField("leaveDeadline");
+                    deadline.setAccessible(true);
+                    ((Runnable) deadline.get(host)).run();
+                } catch (Exception e) { throw new AssertionError(e); }
+            });
+            assertTrue(failed.await(2, TimeUnit.SECONDS));
+            main(() -> {
+                assertEquals(0, raw.recoveries);
+                assertFalse(host.current(1));
+                raw.leaveError = "{\"__error\":{\"code\":\"LeaveRetryable\",\"message\":\"late SDK refusal\"}}";
+                raw.completeLeave.run();
+                assertTrue(host.current(1));
+                assertEquals(1, raw.leaves);
+                host.destroy();
+                requester.destroy();
+            });
+        }
     }
     @Test public void synchronousLeaveExceptionDoesNotBlockReplacement() throws Exception {
         Raw raw=new Raw();LifecycleHost host=new LifecycleHost(raw);main(host::claim);String key="throw-leave-"+System.nanoTime();activate(host,key);raw.throwLeave=true;
