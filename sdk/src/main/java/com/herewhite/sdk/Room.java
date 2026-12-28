@@ -293,8 +293,7 @@ public class Room extends Displayer {
             public void onValue(Object o) {
                 try {
                     SDKError error = SDKError.promiseError(String.valueOf(o));
-                    if (disconnectAttempt == attempt && error != null &&
-                            ("LeaveRetryable".equals(error.getCode()) || "LeavePending".equals(error.getCode()))) {
+                    if (disconnectAttempt == attempt && error != null && "LeaveRetryable".equals(error.getCode())) {
                         setDisconnectedBySelf(false);
                     }
                     if (promise == null) return;
