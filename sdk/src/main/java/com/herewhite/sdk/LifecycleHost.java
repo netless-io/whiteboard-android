@@ -400,20 +400,23 @@ public final class LifecycleHost {
         closing = new ArrayList<>(); if (callback != null) closing.add(callback);
         Pending cancel = pending; pending = null;
         if (cancel != null) cancel.fail(new SDKError("Cancelled"));
-        leaveDeadline = () -> finishLeave(target, error("LeaveTimeout"));
+        List<OnReturnValue<String>> attempt = closing;
+        leaveDeadline = () -> finishLeave(target, attempt, error("LeaveTimeout"));
         handler.postDelayed(leaveDeadline, 20000);
-        try { send(target, "sdk.leaveRoom", null, (OnReturnValue<String>) value -> finishLeave(target, value)); }
+        try { send(target, "sdk.leaveRoom", null, (OnReturnValue<String>) value -> finishLeave(target, attempt, value)); }
         catch (RuntimeException error) {
             com.herewhite.sdk.internal.Logger.error("Previous room leave threw", error);
-            finishLeave(target, error("LeaveFailed"));
+            finishLeave(target, attempt, error("LeaveFailed"));
         }
     }
-    private synchronized void finishLeave(long target, String value) {
-        if (target != generation || closeResult != null) return;
+    private synchronized void finishLeave(long target, List<OnReturnValue<String>> attempt, String value) {
+        if (target != generation || closing != attempt) return;
         if (leaveDeadline != null) handler.removeCallbacks(leaveDeadline);
         leaveDeadline = null;
-        closeResult = value;
-        state = SDKError.promiseError(value) == null ? "idle" : "blocked";
+        SDKError failure = SDKError.promiseError(value);
+        boolean retryable = failure != null && "LeaveRetryable".equals(failure.getCode());
+        closeResult = retryable ? null : value;
+        state = retryable ? "active" : failure == null ? "idle" : "blocked";
         if ("idle".equals(state)) releaseOwner();
         List<OnReturnValue<String>> callbacks = closing; closing = null;
         if (callbacks != null) for (OnReturnValue<String> callback : callbacks) callback.onValue(value);

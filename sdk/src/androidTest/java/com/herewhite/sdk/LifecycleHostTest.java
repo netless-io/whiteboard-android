@@ -123,13 +123,38 @@ public class LifecycleHostTest {
         main(()->host.leave(1,value->assertEquals("synthetic close failure",SDKError.promiseError(value).getMessage())));
         activate(host,key+"-other-identity");main(()->{assertEquals(1,raw.leaves);assertEquals(1,raw.recoveries);assertTrue(host.current(3));host.destroy();});
     }
+    @Test public void liveRoomLeaveFailureAllowsSameOwnerRetry() throws Exception {
+        Raw raw = new Raw();
+        LifecycleHost host = new LifecycleHost(raw);
+        main(host::claim);
+        activate(host, "retryable-leave-" + System.nanoTime());
+        main(() -> {
+            raw.leaveError = "{\"__error\":{\"code\":\"LeaveRetryable\",\"message\":\"queue timed out\"}}";
+            host.leave(1, value -> assertEquals("LeaveRetryable", SDKError.promiseError(value).getCode()));
+            assertTrue(host.current(1));
+            Runnable oldReply = raw.completeLeave;
+            raw.leaveError = null;
+            raw.holdLeave = true;
+            AtomicInteger replies = new AtomicInteger();
+            host.leave(1, value -> {
+                assertNull(SDKError.promiseError(value));
+                replies.incrementAndGet();
+            });
+            oldReply.run();
+            assertEquals(0, replies.get());
+            raw.completeLeave.run();
+            assertEquals(1, replies.get());
+            assertEquals(2, raw.leaves);
+            host.destroy();
+        });
+    }
     @Test public void timeoutReplacementFencesLateOldReply() throws Exception {
         Raw raw=new Raw();LifecycleHost host=new LifecycleHost(raw);main(host::claim);String key="leave-timeout-"+System.nanoTime();activate(host,key);raw.holdLeave=true;
         CountDownLatch joined=new CountDownLatch(1);
         main(()->host.replace(key,new Object[]{},5000,()->{},g->{assertTrue(host.continueJoin(g,e->fail(e.getMessage())));assertTrue(host.finish(g,true));joined.countDown();},e->fail(e.getMessage())));
         main(()->{
             assertEquals(1,raw.leaves);
-            try { java.lang.reflect.Method finish=LifecycleHost.class.getDeclaredMethod("finishLeave",long.class,String.class);finish.setAccessible(true);finish.invoke(host,1L,"{\"__error\":{\"message\":\"LeaveTimeout\"}}"); }
+            try { java.lang.reflect.Field deadline=LifecycleHost.class.getDeclaredField("leaveDeadline"); deadline.setAccessible(true); ((Runnable) deadline.get(host)).run(); }
             catch(Exception e){throw new AssertionError(e);}
         });
         assertTrue(joined.await(2,TimeUnit.SECONDS));main(()->{raw.completeLeave.run();assertEquals(1,raw.recoveries);assertTrue(host.current(3));host.destroy();});
@@ -248,11 +273,8 @@ public class LifecycleHostTest {
         main(()->{
             host.claim();long g=host.admit(e->{});host.finish(g,true);
             // Cache the actual close failure through the normal reply path.
-            raw.holdSetup=false;
-            try {
-                java.lang.reflect.Method finish=LifecycleHost.class.getDeclaredMethod("finishLeave",long.class,String.class);finish.setAccessible(true);
-                finish.invoke(host,g,"{\"__error\":{\"message\":\"LeaveTimeout\"}}");
-            }catch(Exception e){throw new AssertionError(e);}
+            raw.leaveError="{\"__error\":{\"message\":\"LeaveTimeout\"}}";
+            host.leave(g, null);
             try {host.stateEvent(envelope(g,new JSONObject().put("state","idle")));}catch(Exception e){throw new AssertionError(e);}
             assertEquals(-1,host.admit(e->{}));host.invalidate();
         });
