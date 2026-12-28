@@ -1,6 +1,7 @@
 package com.herewhite.sdk;
 
 import com.herewhite.sdk.domain.ActionQueueEvent;
+import com.herewhite.sdk.domain.ApplianceStorageEvent;
 import com.herewhite.sdk.domain.RoomPhase;
 import com.herewhite.sdk.domain.RoomState;
 
@@ -17,6 +18,10 @@ public interface RoomListener {
     default void onActionQueueError(ActionQueueEvent.Error event) {}
 
     default void onActionFrameResult(ActionQueueEvent.FrameResult event) {}
+
+    default void onNoteDrainError(ApplianceStorageEvent.NoteDrainError event) {}
+
+    default void onViewStorageDeleteError(ApplianceStorageEvent.ViewStorageDeleteError event) {}
 
 
     /**

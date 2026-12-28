@@ -1,6 +1,7 @@
 package com.herewhite.sdk;
 
 import com.herewhite.sdk.domain.ActionQueueEvent;
+import com.herewhite.sdk.domain.ApplianceStorageEvent;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
@@ -1693,6 +1694,20 @@ public class Room extends Displayer {
                 if (roomListener != null) {
                     roomListener.onActionFrameResult(event);
                 }
+            });
+        }
+
+        @Override
+        public void fireNoteDrainError(ApplianceStorageEvent.NoteDrainError event) {
+            post(() -> {
+                if (roomListener != null) roomListener.onNoteDrainError(event);
+            });
+        }
+
+        @Override
+        public void fireViewStorageDeleteError(ApplianceStorageEvent.ViewStorageDeleteError event) {
+            post(() -> {
+                if (roomListener != null) roomListener.onViewStorageDeleteError(event);
             });
         }
 

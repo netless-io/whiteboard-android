@@ -108,6 +108,48 @@ public class LifecycleHostTest {
             host.destroy();
         });
     }
+    @Test public void applianceFailuresReachClosingOwnerAndDropStaleEvents() throws Exception {
+        Raw raw = new Raw();
+        LifecycleHost host = new LifecycleHost(raw);
+        main(host::claim);
+        activate(host, "appliance-errors-" + System.nanoTime());
+        raw.holdLeave = true;
+        CountDownLatch delivered = new CountDownLatch(2);
+        AtomicInteger count = new AtomicInteger();
+        main(() -> {
+            Room room = new Room("fixture", host.bridge(1), 160, false);
+            room.setRoomListener(new AbstractRoomCallbacks() {
+                @Override public void onNoteDrainError(com.herewhite.sdk.domain.ApplianceStorageEvent.NoteDrainError event) {
+                    assertEquals("disconnect", event.reason);
+                    assertEquals("timeout", event.kind);
+                    assertEquals("sdk", event.stage);
+                    assertEquals(java.util.Collections.singletonList("drain timed out"), event.failureReasons);
+                    count.incrementAndGet();
+                    delivered.countDown();
+                }
+                @Override public void onViewStorageDeleteError(com.herewhite.sdk.domain.ApplianceStorageEvent.ViewStorageDeleteError event) {
+                    assertEquals("app-1", event.viewId);
+                    assertEquals("not-connected", event.reason);
+                    assertEquals("not-sent", event.delivery);
+                    count.incrementAndGet();
+                    delivered.countDown();
+                }
+            });
+            com.herewhite.sdk.internal.RoomJsInterfaceImpl receiver = new com.herewhite.sdk.internal.RoomJsInterfaceImpl(host);
+            receiver.setRoom(room.getRoomDelegate());
+            host.leave(1, value -> assertNull(SDKError.promiseError(value)));
+            String drain = "{\"reason\":\"disconnect\",\"kind\":\"timeout\",\"stage\":\"sdk\",\"failureReasons\":[\"drain timed out\"]}";
+            String deletion = "{\"viewId\":\"app-1\",\"stage\":\"sdk\",\"reason\":\"not-connected\",\"delivery\":\"not-sent\"}";
+            receiver.fireNoteDrainError(envelope(2, drain));
+            receiver.fireViewStorageDeleteError(envelope(0, deletion));
+            receiver.fireNoteDrainError(envelope(1, drain));
+            receiver.fireViewStorageDeleteError(envelope(1, deletion));
+            raw.completeLeave.run();
+            receiver.fireViewStorageDeleteError(envelope(1, deletion));
+        });
+        assertTrue(delivered.await(3, TimeUnit.SECONDS));
+        main(() -> { assertEquals(2, count.get()); host.destroy(); });
+    }
 
     @Test public void failedLeavePermitsSameAndCrossHostReplacement() throws Exception {
         for(boolean cross:new boolean[]{false,true}) {
