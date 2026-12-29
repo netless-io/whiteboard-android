@@ -54,7 +54,7 @@ import wendu.dsbridge.special.OnReturnValue;
 public class Room extends Displayer {
     private SyncDisplayerState<RoomState> syncRoomState;
     private RoomPhase roomPhase = RoomPhase.connecting;
-    private Boolean disconnectedBySelf = false;
+    private volatile Boolean disconnectedBySelf = false;
     private volatile Object disconnectAttempt;
     private Boolean writable;
     private Double timeDelay;
@@ -285,17 +285,11 @@ public class Room extends Displayer {
      *                - 如果方法调用失败，则返回错误信息。
      */
     public void disconnect(@Nullable final Promise<Object> promise) {
-        final Object attempt = new Object();
-        disconnectAttempt = attempt;
-        setDisconnectedBySelf(true);
-        bridge.callHandler("room.disconnect", new Object[]{}, new OnReturnValue<Object>() {
+        OnReturnValue<Object> completion = new OnReturnValue<Object>() {
             @Override
             public void onValue(Object o) {
                 try {
                     SDKError error = SDKError.promiseError(String.valueOf(o));
-                    if (disconnectAttempt == attempt && error != null && "LeaveRetryable".equals(error.getCode())) {
-                        setDisconnectedBySelf(false);
-                    }
                     if (promise == null) return;
                     if (error != null) { promise.catchEx(error); return; }
                     promise.then(gson.fromJson(String.valueOf(o), GlobalState.class));
@@ -309,7 +303,21 @@ public class Room extends Displayer {
                     if (promise != null) promise.catchEx(new SDKError(e.getMessage()));
                 }
             }
-        });
+        };
+        if (bridge instanceof LifecycleHost.ScopedBridge) {
+            ((LifecycleHost.ScopedBridge) bridge).disconnectRoom(this, completion::onValue);
+        } else {
+            final Object attempt = new Object();
+            disconnectAttempt = attempt;
+            setDisconnectedBySelf(true);
+            bridge.callHandler("room.disconnect", new Object[]{}, (OnReturnValue<Object>) value -> {
+                SDKError error = SDKError.promiseError(String.valueOf(value));
+                if (disconnectAttempt == attempt && error != null && "LeaveRetryable".equals(error.getCode())) {
+                    setDisconnectedBySelf(false);
+                }
+                completion.onValue(value);
+            });
+        }
     }
     //region image
 

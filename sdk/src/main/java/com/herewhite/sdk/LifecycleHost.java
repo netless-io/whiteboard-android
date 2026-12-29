@@ -44,6 +44,7 @@ public final class LifecycleHost {
     private Pending pending;
     private final List<Runnable> ready = new ArrayList<>();
     private List<OnReturnValue<String>> closing;
+    private OnReturnValue<String> roomCloseResult;
     private String closeResult;
     private final List<SlideSyncRecovery<?>> slideSyncRecoveries = new ArrayList<>();
     private final class SlideSyncRecovery<T> {
@@ -395,6 +396,15 @@ public final class LifecycleHost {
         state = invalid ? "blocked" : "idle";
     }
     synchronized void leave(long target, OnReturnValue<String> callback) {
+        leave(target, null, callback);
+    }
+    private synchronized void leave(long target, OnReturnValue<String> roomResult, OnReturnValue<String> callback) {
+        if (roomResult != null && !destroyed && !invalid && target == generation &&
+                (closing != null || (closeResult == null && !"idle".equals(state)))) {
+            // The public deadline consumes its waiters while the Room still
+            // needs the final result of this generation's close attempt.
+            roomCloseResult = roomResult;
+        }
         if (destroyed) { if (callback != null) callback.onValue("{\"closed\":true}"); return; }
         if (invalid || target != generation) { if (callback != null) callback.onValue(error("StaleScope")); return; }
         if (closeResult != null) { if (callback != null) callback.onValue(closeResult); return; }
@@ -440,6 +450,9 @@ public final class LifecycleHost {
         state = retryable ? "active" : failure == null ? "idle" : "blocked";
         if ("idle".equals(state)) releaseOwner();
         List<OnReturnValue<String>> callbacks = closing; closing = null;
+        OnReturnValue<String> roomResult = roomCloseResult;
+        roomCloseResult = null;
+        if (roomResult != null) roomResult.onValue(value);
         if (callbacks != null) for (OnReturnValue<String> callback : callbacks) callback.onValue(value);
     }
     public synchronized boolean acceptsInitializationEvent(Object input) {
@@ -516,6 +529,7 @@ public final class LifecycleHost {
         if (setup != null) finishSetup(setup, new SDKError("HostInvalid"));
         if (replacement != null) replacement.finish(new SDKError("HostInvalid"));
         Pending cancel = pending; pending = null; if (cancel != null) cancel.fail(new SDKError("HostInvalid"));
+        roomCloseResult = null;
         if (closing != null) { List<OnReturnValue<String>> callbacks = closing; closing = null;
             for (OnReturnValue<String> callback : callbacks) callback.onValue(error("HostInvalid")); }
     }
@@ -555,6 +569,19 @@ public final class LifecycleHost {
         private final long target;
         ScopedBridge(long target) { this.target = target; }
         boolean valid() { synchronized (LifecycleHost.this) { return !invalid && generation == target; } }
+        void disconnectRoom(Room room, OnReturnValue<String> callback) {
+            synchronized (LifecycleHost.this) {
+                room.setDisconnectedBySelf(true);
+                WeakReference<Room> roomRef = new WeakReference<>(room);
+                leave(target, value -> {
+                    Room initiator = roomRef.get();
+                    SDKError error = SDKError.promiseError(value);
+                    if (initiator != null && error != null && "LeaveRetryable".equals(error.getCode())) {
+                        initiator.setDisconnectedBySelf(false);
+                    }
+                }, callback);
+            }
+        }
         public void addJavascriptObject(Object object, String namespace) { raw.addJavascriptObject(object, namespace); }
         public <T> void callHandler(String method, Object[] args, OnReturnValue<T> callback) {
             if (method.equals("room.disconnect") || method.equals("player.stop")) {
