@@ -1,6 +1,7 @@
 package com.herewhite.sdk;
 
 import androidx.test.platform.app.InstrumentationRegistry;
+import com.herewhite.sdk.domain.Promise;
 import com.herewhite.sdk.domain.SDKError;
 import org.json.JSONObject;
 import org.junit.Test;
@@ -108,6 +109,48 @@ public class LifecycleHostTest {
             host.destroy();
         });
     }
+    @Test public void applianceFailuresReachClosingOwnerAndDropStaleEvents() throws Exception {
+        Raw raw = new Raw();
+        LifecycleHost host = new LifecycleHost(raw);
+        main(host::claim);
+        activate(host, "appliance-errors-" + System.nanoTime());
+        raw.holdLeave = true;
+        CountDownLatch delivered = new CountDownLatch(2);
+        AtomicInteger count = new AtomicInteger();
+        main(() -> {
+            Room room = new Room("fixture", host.bridge(1), 160, false);
+            room.setRoomListener(new AbstractRoomCallbacks() {
+                @Override public void onNoteDrainError(com.herewhite.sdk.domain.ApplianceStorageEvent.NoteDrainError event) {
+                    assertEquals("disconnect", event.reason);
+                    assertEquals("timeout", event.kind);
+                    assertEquals("sdk", event.stage);
+                    assertEquals(java.util.Collections.singletonList("drain timed out"), event.failureReasons);
+                    count.incrementAndGet();
+                    delivered.countDown();
+                }
+                @Override public void onViewStorageDeleteError(com.herewhite.sdk.domain.ApplianceStorageEvent.ViewStorageDeleteError event) {
+                    assertEquals("app-1", event.viewId);
+                    assertEquals("not-connected", event.reason);
+                    assertEquals("not-sent", event.delivery);
+                    count.incrementAndGet();
+                    delivered.countDown();
+                }
+            });
+            com.herewhite.sdk.internal.RoomJsInterfaceImpl receiver = new com.herewhite.sdk.internal.RoomJsInterfaceImpl(host);
+            receiver.setRoom(room.getRoomDelegate());
+            host.leave(1, value -> assertNull(SDKError.promiseError(value)));
+            String drain = "{\"reason\":\"disconnect\",\"kind\":\"timeout\",\"stage\":\"sdk\",\"failureReasons\":[\"drain timed out\"]}";
+            String deletion = "{\"viewId\":\"app-1\",\"stage\":\"sdk\",\"reason\":\"not-connected\",\"delivery\":\"not-sent\"}";
+            receiver.fireNoteDrainError(envelope(2, drain));
+            receiver.fireViewStorageDeleteError(envelope(0, deletion));
+            receiver.fireNoteDrainError(envelope(1, drain));
+            receiver.fireViewStorageDeleteError(envelope(1, deletion));
+            raw.completeLeave.run();
+            receiver.fireViewStorageDeleteError(envelope(1, deletion));
+        });
+        assertTrue(delivered.await(3, TimeUnit.SECONDS));
+        main(() -> { assertEquals(2, count.get()); host.destroy(); });
+    }
 
     @Test public void failedLeavePermitsSameAndCrossHostReplacement() throws Exception {
         for(boolean cross:new boolean[]{false,true}) {
@@ -123,16 +166,168 @@ public class LifecycleHostTest {
         main(()->host.leave(1,value->assertEquals("synthetic close failure",SDKError.promiseError(value).getMessage())));
         activate(host,key+"-other-identity");main(()->{assertEquals(1,raw.leaves);assertEquals(1,raw.recoveries);assertTrue(host.current(3));host.destroy();});
     }
-    @Test public void timeoutReplacementFencesLateOldReply() throws Exception {
-        Raw raw=new Raw();LifecycleHost host=new LifecycleHost(raw);main(host::claim);String key="leave-timeout-"+System.nanoTime();activate(host,key);raw.holdLeave=true;
-        CountDownLatch joined=new CountDownLatch(1);
-        main(()->host.replace(key,new Object[]{},5000,()->{},g->{assertTrue(host.continueJoin(g,e->fail(e.getMessage())));assertTrue(host.finish(g,true));joined.countDown();},e->fail(e.getMessage())));
-        main(()->{
-            assertEquals(1,raw.leaves);
-            try { java.lang.reflect.Method finish=LifecycleHost.class.getDeclaredMethod("finishLeave",long.class,String.class);finish.setAccessible(true);finish.invoke(host,1L,"{\"__error\":{\"message\":\"LeaveTimeout\"}}"); }
-            catch(Exception e){throw new AssertionError(e);}
+    @Test public void liveRoomLeaveFailureAllowsSameOwnerRetry() throws Exception {
+        Raw raw = new Raw();
+        LifecycleHost host = new LifecycleHost(raw);
+        main(host::claim);
+        activate(host, "retryable-leave-" + System.nanoTime());
+        main(() -> {
+            raw.leaveError = "{\"__error\":{\"code\":\"LeaveRetryable\",\"message\":\"queue timed out\"}}";
+            host.leave(1, value -> assertEquals("LeaveRetryable", SDKError.promiseError(value).getCode()));
+            assertTrue(host.current(1));
+            Runnable oldReply = raw.completeLeave;
+            raw.leaveError = null;
+            raw.holdLeave = true;
+            AtomicInteger replies = new AtomicInteger();
+            host.leave(1, value -> {
+                assertNull(SDKError.promiseError(value));
+                replies.incrementAndGet();
+            });
+            oldReply.run();
+            assertEquals(0, replies.get());
+            raw.completeLeave.run();
+            assertEquals(1, replies.get());
+            assertEquals(2, raw.leaves);
+            host.destroy();
         });
-        assertTrue(joined.await(2,TimeUnit.SECONDS));main(()->{raw.completeLeave.run();assertEquals(1,raw.recoveries);assertTrue(host.current(3));host.destroy();});
+    }
+    @Test public void nativeLeaveDeadlineWaitsForAuthoritativeBridgeReply() throws Exception {
+        Raw raw = new Raw();
+        LifecycleHost host = new LifecycleHost(raw);
+        main(host::claim);
+        activate(host, "pending-leave-" + System.nanoTime());
+        main(() -> {
+            raw.holdLeave = true;
+            AtomicInteger replies = new AtomicInteger();
+            host.leave(1, value -> {
+                assertEquals("LeavePending", SDKError.promiseError(value).getCode());
+                replies.incrementAndGet();
+            });
+            try {
+                java.lang.reflect.Field deadline = LifecycleHost.class.getDeclaredField("leaveDeadline");
+                deadline.setAccessible(true);
+                ((Runnable) deadline.get(host)).run();
+            } catch (Exception e) { throw new AssertionError(e); }
+            assertEquals(1, replies.get());
+            assertFalse(host.current(1));
+            host.leave(1, value -> assertEquals("LeavePending", SDKError.promiseError(value).getCode()));
+            assertEquals(1, raw.leaves);
+            raw.leaveError = "{\"__error\":{\"code\":\"LeaveRetryable\",\"message\":\"late SDK rejection\"}}";
+            raw.completeLeave.run();
+            assertTrue(host.current(1));
+            assertEquals(1, replies.get());
+            raw.leaveError = null;
+            raw.holdLeave = false;
+            host.leave(1, value -> assertNull(SDKError.promiseError(value)));
+            assertEquals(2, raw.leaves);
+            host.destroy();
+        });
+    }
+    @Test public void roomDisconnectSettlesItsMarkerAfterThePublicDeadline() throws Exception {
+        String refusal = "{\"__error\":{\"code\":\"LeaveRetryable\",\"message\":\"SDK refused leave\"}}";
+        java.lang.reflect.Field deadline = LifecycleHost.class.getDeclaredField("leaveDeadline");
+        deadline.setAccessible(true);
+        for (boolean lateSuccess : new boolean[] { false, true }) {
+            Raw raw = new Raw();
+            LifecycleHost host = new LifecycleHost(raw);
+            main(host::claim);
+            activate(host, "room-marker-" + System.nanoTime());
+            AtomicReference<Room> original = new AtomicReference<>();
+            AtomicReference<Runnable> oldReply = new AtomicReference<>();
+            main(() -> {
+                Room room = new Room("original", host.bridge(1), 160, false);
+                original.set(room);
+                AtomicInteger replies = new AtomicInteger();
+                raw.leaveError = refusal;
+                room.disconnect(disconnectResult("LeaveRetryable", replies));
+                assertFalse(room.getDisconnectedBySelf());
+                assertEquals(1, replies.get());
+                oldReply.set(raw.completeLeave);
+
+                raw.holdLeave = true;
+                room.disconnect(disconnectResult("LeavePending", replies));
+                try { ((Runnable) deadline.get(host)).run(); }
+                catch (IllegalAccessException e) { throw new AssertionError(e); }
+                assertTrue(room.getDisconnectedBySelf());
+                oldReply.get().run();
+                assertTrue(room.getDisconnectedBySelf());
+                room.disconnect(disconnectResult("LeavePending", replies));
+                assertEquals(2, raw.leaves);
+                assertEquals(3, replies.get());
+                raw.leaveError = lateSuccess ? null : refusal;
+                raw.completeLeave.run();
+                assertEquals(lateSuccess, room.getDisconnectedBySelf().booleanValue());
+                assertEquals(3, replies.get());
+                if (!lateSuccess) {
+                    assertTrue(host.current(1));
+                    raw.holdLeave = false;
+                    raw.leaveError = null;
+                    room.disconnect(disconnectResult(null, replies));
+                    assertEquals(4, replies.get());
+                }
+                assertTrue(room.getDisconnectedBySelf());
+            });
+            activate(host, "replacement-marker-" + System.nanoTime());
+            main(() -> {
+                Room replacement = new Room("replacement", host.bridge(2), 160, false);
+                raw.leaveError = refusal;
+                oldReply.get().run();
+                assertTrue(host.current(2));
+                assertFalse(replacement.getDisconnectedBySelf());
+                assertTrue(original.get().getDisconnectedBySelf());
+                host.destroy();
+            });
+        }
+    }
+
+    private Promise<Object> disconnectResult(String expectedCode, AtomicInteger replies) {
+        return new Promise<Object>() {
+            @Override public void then(Object value) {
+                assertNull(expectedCode);
+                replies.incrementAndGet();
+            }
+            @Override public void catchEx(SDKError error) {
+                assertEquals(expectedCode, error.getCode());
+                replies.incrementAndGet();
+            }
+        };
+    }
+
+    @Test public void replacementDoesNotRetireARoomWithPendingLeave() throws Exception {
+        for (boolean crossHost : new boolean[]{false, true}) {
+            Raw raw = new Raw();
+            LifecycleHost host = new LifecycleHost(raw);
+            LifecycleHost requester = crossHost ? new LifecycleHost(new Raw()) : host;
+            String key = "leave-timeout-" + System.nanoTime();
+            main(() -> { host.claim(); requester.claim(); });
+            activate(host, key);
+            raw.holdLeave = true;
+            CountDownLatch failed = new CountDownLatch(1);
+            main(() -> requester.replace(key, new Object[]{}, 5000, () -> fail("setup started"),
+                    g -> fail("join started"), error -> {
+                        assertEquals("LeavePending", error.getCode());
+                        failed.countDown();
+                    }));
+            main(() -> {
+                assertEquals(1, raw.leaves);
+                try {
+                    java.lang.reflect.Field deadline = LifecycleHost.class.getDeclaredField("leaveDeadline");
+                    deadline.setAccessible(true);
+                    ((Runnable) deadline.get(host)).run();
+                } catch (Exception e) { throw new AssertionError(e); }
+            });
+            assertTrue(failed.await(2, TimeUnit.SECONDS));
+            main(() -> {
+                assertEquals(0, raw.recoveries);
+                assertFalse(host.current(1));
+                raw.leaveError = "{\"__error\":{\"code\":\"LeaveRetryable\",\"message\":\"late SDK refusal\"}}";
+                raw.completeLeave.run();
+                assertTrue(host.current(1));
+                assertEquals(1, raw.leaves);
+                host.destroy();
+                requester.destroy();
+            });
+        }
     }
     @Test public void synchronousLeaveExceptionDoesNotBlockReplacement() throws Exception {
         Raw raw=new Raw();LifecycleHost host=new LifecycleHost(raw);main(host::claim);String key="throw-leave-"+System.nanoTime();activate(host,key);raw.throwLeave=true;
@@ -248,11 +443,8 @@ public class LifecycleHostTest {
         main(()->{
             host.claim();long g=host.admit(e->{});host.finish(g,true);
             // Cache the actual close failure through the normal reply path.
-            raw.holdSetup=false;
-            try {
-                java.lang.reflect.Method finish=LifecycleHost.class.getDeclaredMethod("finishLeave",long.class,String.class);finish.setAccessible(true);
-                finish.invoke(host,g,"{\"__error\":{\"message\":\"LeaveTimeout\"}}");
-            }catch(Exception e){throw new AssertionError(e);}
+            raw.leaveError="{\"__error\":{\"message\":\"LeaveTimeout\"}}";
+            host.leave(g, null);
             try {host.stateEvent(envelope(g,new JSONObject().put("state","idle")));}catch(Exception e){throw new AssertionError(e);}
             assertEquals(-1,host.admit(e->{}));host.invalidate();
         });

@@ -2,6 +2,7 @@ package com.herewhite.sdk.internal;
 
 
 import com.herewhite.sdk.domain.ActionQueueEvent;
+import com.herewhite.sdk.domain.ApplianceStorageEvent;
 import com.herewhite.sdk.domain.EventEntry;
 import com.herewhite.sdk.domain.RoomPhase;
 
@@ -15,6 +16,10 @@ public interface RoomDelegate {
     void fireActionQueueError(ActionQueueEvent.Error event);
 
     void fireActionFrameResult(ActionQueueEvent.FrameResult event);
+
+    void fireNoteDrainError(ApplianceStorageEvent.NoteDrainError event);
+
+    void fireViewStorageDeleteError(ApplianceStorageEvent.ViewStorageDeleteError event);
 
     void fireCanUndoStepsUpdate(long valueOf);
 

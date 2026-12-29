@@ -36,11 +36,12 @@ public class LeaveFailureRecoveryIntegrationTest extends WhiteSdkIntegrationTest
         if(expected==null)assertNull(error.get());else {assertNotNull(error.get());assertTrue(error.get().getMessage(),error.get().getMessage().contains(expected));}
         return value.get();
     }
-    private void join() throws Exception {
+    private void join(String expected) throws Exception {
         RoomParams p=new RoomParams(credentials.roomUuid,credentials.roomToken,uid);p.setWindowParams(new WindowParams());
-        room=this.<Room>call(reply->sdk.joinRoom(p,null,reply),null);assertNotNull(room);
-        js("window.room.phase==='connected'");
+        Room result=this.<Room>call(reply->sdk.joinRoom(p,null,reply),expected);
+        if(expected==null){room=result;assertNotNull(room);js("window.room.phase==='connected'");}
     }
+    private void join() throws Exception { join(null); }
     private void js(String code) throws Exception {
         CountDownLatch done=new CountDownLatch(1);AtomicReference<String> value=new AtomicReference<>();
         main(()->whiteboardView.evaluateJavascript(code,r->{value.set(r);done.countDown();}));
@@ -67,11 +68,16 @@ public class LeaveFailureRecoveryIntegrationTest extends WhiteSdkIntegrationTest
             this.<Object>call(reply->sdk.leaveRoom(reply),null);
         }
     }
-    @Test public void deadlineAllowsNextJoinAndIgnoresLateClose() throws Exception {
-        multi=true;credentials=TestCredentialProvider.requireRoomCredentials();uid="android-leave-timeout-"+System.currentTimeMillis();initialize();join();inject();
-        js("(function(r,disconnect){r.disconnect=function(){return disconnect.call(r).catch(function(){return new Promise(function(resolve){window.__finishOldLeave=resolve})})}})(window.room,window.room.disconnect);true");
-        join();js("window.__leaveErrors.some(function(m){return m.indexOf('LeaveTimeout')>=0})");
-        js("window.__finishOldLeave();true");Thread.sleep(300);js("window.room.phase==='connected'");
+    @Test public void deadlineRejectsReplacementUntilSDKLeaveSettles() throws Exception {
+        multi=true;credentials=TestCredentialProvider.requireRoomCredentials();uid="android-leave-timeout-"+System.currentTimeMillis();initialize();join();
+        js("window.__pendingRoom=window.room;(function(r,disconnect){r.disconnect=function(){return new Promise(function(resolve,reject){window.__finishOldLeave=function(){r.disconnect=disconnect;reject(new Error('late close rejection'))}})}})(window.room,window.room.disconnect.bind(window.room));true");
+        join("LeaveTimeout");
+        js("window.room===window.__pendingRoom&&window.room.phase==='connected'");
+        js("window.__finishOldLeave();true");
+        for (int i=0;i<100&&!whiteboardView.lifecycle.current(1);i++) Thread.sleep(50);
+        assertTrue(whiteboardView.lifecycle.current(1));
+        this.<Object>call(reply->sdk.leaveRoom(reply),null);
+        join();
         this.<Object>call(reply->sdk.leaveRoom(reply),null);
     }
     @Test public void singleWindowFailureRecovery() throws Exception {exercise(false);}

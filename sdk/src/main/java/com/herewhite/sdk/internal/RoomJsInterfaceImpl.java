@@ -1,5 +1,6 @@
 package com.herewhite.sdk.internal;
 import com.herewhite.sdk.domain.ActionQueueEvent;
+import com.herewhite.sdk.domain.ApplianceStorageEvent;
 import com.herewhite.sdk.LifecycleHost;
 
 import android.webkit.JavascriptInterface;
@@ -42,6 +43,16 @@ public class RoomJsInterfaceImpl {
     @JavascriptInterface
     public void fireActionFrameResult(Object input) {
         dispatchQueueEvent(input, ActionQueueEvent.FrameResult::new, RoomDelegate::fireActionFrameResult);
+    }
+
+    @JavascriptInterface
+    public void fireNoteDrainError(Object input) {
+        dispatchQueueEvent(input, ApplianceStorageEvent.NoteDrainError::new, RoomDelegate::fireNoteDrainError);
+    }
+
+    @JavascriptInterface
+    public void fireViewStorageDeleteError(Object input) {
+        dispatchQueueEvent(input, ApplianceStorageEvent.ViewStorageDeleteError::new, RoomDelegate::fireViewStorageDeleteError);
     }
 
     private interface QueueParser<T> { T parse(JsonObject data); }

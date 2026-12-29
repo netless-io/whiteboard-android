@@ -44,6 +44,7 @@ public final class LifecycleHost {
     private Pending pending;
     private final List<Runnable> ready = new ArrayList<>();
     private List<OnReturnValue<String>> closing;
+    private OnReturnValue<String> roomCloseResult;
     private String closeResult;
     private final List<SlideSyncRecovery<?>> slideSyncRecoveries = new ArrayList<>();
     private final class SlideSyncRecovery<T> {
@@ -235,8 +236,9 @@ public final class LifecycleHost {
             leave(localGeneration, value -> {
                 if (!request.current()) return;
                 SDKError error = SDKError.promiseError(value);
+                if (retainsRoom(error)) { request.finish(error); return; }
                 if (error != null) continueAfterFailedLeave(localGeneration, value);
-                OnReturnValue<String> closed = result -> {
+                Runnable closed = () -> {
                     if (!request.current()) return;
                     // One creation budget covers readiness, setup and join after both owners leave.
                     request.generation = begin(request::finish, request.timeout);
@@ -260,11 +262,13 @@ public final class LifecycleHost {
                     final long oldGeneration = old.generation;
                     old.leave(oldGeneration, result -> {
                         if (!request.current()) return;
-                        if (SDKError.promiseError(result) != null) old.continueAfterFailedLeave(oldGeneration, result);
-                        closed.onValue("{}");
+                        SDKError oldError = SDKError.promiseError(result);
+                        if (retainsRoom(oldError)) { request.finish(oldError); return; }
+                        if (oldError != null) old.continueAfterFailedLeave(oldGeneration, result);
+                        closed.run();
                     });
                 }
-                else closed.onValue("{}");
+                else closed.run();
             });
         });
     }
@@ -373,6 +377,9 @@ public final class LifecycleHost {
         if (joinDeadline != null) handler.removeCallbacks(joinDeadline);
         joinDeadline = null;
     }
+    private static boolean retainsRoom(SDKError error) {
+        return error != null && ("LeavePending".equals(error.getCode()) || "LeaveRetryable".equals(error.getCode()));
+    }
     private synchronized void continueAfterFailedLeave(long target, String result) {
         if (target != generation) return;
         SDKError failure = SDKError.promiseError(result);
@@ -389,33 +396,63 @@ public final class LifecycleHost {
         state = invalid ? "blocked" : "idle";
     }
     synchronized void leave(long target, OnReturnValue<String> callback) {
+        leave(target, null, callback);
+    }
+    private synchronized void leave(long target, OnReturnValue<String> roomResult, OnReturnValue<String> callback) {
+        if (roomResult != null && !destroyed && !invalid && target == generation &&
+                (closing != null || (closeResult == null && !"idle".equals(state)))) {
+            // The public deadline consumes its waiters while the Room still
+            // needs the final result of this generation's close attempt.
+            roomCloseResult = roomResult;
+        }
         if (destroyed) { if (callback != null) callback.onValue("{\"closed\":true}"); return; }
         if (invalid || target != generation) { if (callback != null) callback.onValue(error("StaleScope")); return; }
         if (closeResult != null) { if (callback != null) callback.onValue(closeResult); return; }
         if (closing != null) { if (callback != null) closing.add(callback); return; }
         if ("idle".equals(state)) { if (callback != null) callback.onValue("{\"closed\":true}"); return; }
+        final boolean wasActive = "active".equals(state);
         state = "closing";
         cancelSlideSyncRecoveries("SLIDE_SYNC_RECOVERY_CANCELLED");
         cancelJoinDeadline();
         closing = new ArrayList<>(); if (callback != null) closing.add(callback);
         Pending cancel = pending; pending = null;
         if (cancel != null) cancel.fail(new SDKError("Cancelled"));
-        leaveDeadline = () -> finishLeave(target, error("LeaveTimeout"));
+        List<OnReturnValue<String>> attempt = closing;
+        leaveDeadline = () -> {
+            if (wasActive) reportPendingLeaveTimeout(target, attempt);
+            else finishLeave(target, attempt, error("LeaveTimeout"));
+        };
         handler.postDelayed(leaveDeadline, 20000);
-        try { send(target, "sdk.leaveRoom", null, (OnReturnValue<String>) value -> finishLeave(target, value)); }
+        try { send(target, "sdk.leaveRoom", null, (OnReturnValue<String>) value -> finishLeave(target, attempt, value)); }
         catch (RuntimeException error) {
             com.herewhite.sdk.internal.Logger.error("Previous room leave threw", error);
-            finishLeave(target, error("LeaveFailed"));
+            finishLeave(target, attempt, error("LeaveFailed"));
         }
     }
-    private synchronized void finishLeave(long target, String value) {
-        if (target != generation || closeResult != null) return;
+    private synchronized void reportPendingLeaveTimeout(long target, List<OnReturnValue<String>> attempt) {
+        if (target != generation || closing != attempt) return;
+        leaveDeadline = null;
+        String timeout = "{\"__error\":{\"code\":\"LeavePending\",\"message\":\"LeaveTimeout\"}}";
+        closeResult = timeout;
+        List<OnReturnValue<String>> waiting = new ArrayList<>(attempt);
+        attempt.clear();
+        // The Bridge still owns this request. Its eventual reply alone
+        // restores the Room or confirms that it left.
+        for (OnReturnValue<String> callback : waiting) callback.onValue(timeout);
+    }
+    private synchronized void finishLeave(long target, List<OnReturnValue<String>> attempt, String value) {
+        if (target != generation || closing != attempt) return;
         if (leaveDeadline != null) handler.removeCallbacks(leaveDeadline);
         leaveDeadline = null;
-        closeResult = value;
-        state = SDKError.promiseError(value) == null ? "idle" : "blocked";
+        SDKError failure = SDKError.promiseError(value);
+        boolean retryable = failure != null && "LeaveRetryable".equals(failure.getCode());
+        closeResult = retryable ? null : value;
+        state = retryable ? "active" : failure == null ? "idle" : "blocked";
         if ("idle".equals(state)) releaseOwner();
         List<OnReturnValue<String>> callbacks = closing; closing = null;
+        OnReturnValue<String> roomResult = roomCloseResult;
+        roomCloseResult = null;
+        if (roomResult != null) roomResult.onValue(value);
         if (callbacks != null) for (OnReturnValue<String> callback : callbacks) callback.onValue(value);
     }
     public synchronized boolean acceptsInitializationEvent(Object input) {
@@ -492,6 +529,7 @@ public final class LifecycleHost {
         if (setup != null) finishSetup(setup, new SDKError("HostInvalid"));
         if (replacement != null) replacement.finish(new SDKError("HostInvalid"));
         Pending cancel = pending; pending = null; if (cancel != null) cancel.fail(new SDKError("HostInvalid"));
+        roomCloseResult = null;
         if (closing != null) { List<OnReturnValue<String>> callbacks = closing; closing = null;
             for (OnReturnValue<String> callback : callbacks) callback.onValue(error("HostInvalid")); }
     }
@@ -531,6 +569,19 @@ public final class LifecycleHost {
         private final long target;
         ScopedBridge(long target) { this.target = target; }
         boolean valid() { synchronized (LifecycleHost.this) { return !invalid && generation == target; } }
+        void disconnectRoom(Room room, OnReturnValue<String> callback) {
+            synchronized (LifecycleHost.this) {
+                room.setDisconnectedBySelf(true);
+                WeakReference<Room> roomRef = new WeakReference<>(room);
+                leave(target, value -> {
+                    Room initiator = roomRef.get();
+                    SDKError error = SDKError.promiseError(value);
+                    if (initiator != null && error != null && "LeaveRetryable".equals(error.getCode())) {
+                        initiator.setDisconnectedBySelf(false);
+                    }
+                }, callback);
+            }
+        }
         public void addJavascriptObject(Object object, String namespace) { raw.addJavascriptObject(object, namespace); }
         public <T> void callHandler(String method, Object[] args, OnReturnValue<T> callback) {
             if (method.equals("room.disconnect") || method.equals("player.stop")) {

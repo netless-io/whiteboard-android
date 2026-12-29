@@ -1,6 +1,7 @@
 package com.herewhite.sdk;
 
 import com.herewhite.sdk.domain.ActionQueueEvent;
+import com.herewhite.sdk.domain.ApplianceStorageEvent;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
@@ -53,7 +54,8 @@ import wendu.dsbridge.special.OnReturnValue;
 public class Room extends Displayer {
     private SyncDisplayerState<RoomState> syncRoomState;
     private RoomPhase roomPhase = RoomPhase.connecting;
-    private Boolean disconnectedBySelf = false;
+    private volatile Boolean disconnectedBySelf = false;
+    private volatile Object disconnectAttempt;
     private Boolean writable;
     private Double timeDelay;
     private Long observerId;
@@ -283,28 +285,39 @@ public class Room extends Displayer {
      *                - 如果方法调用失败，则返回错误信息。
      */
     public void disconnect(@Nullable final Promise<Object> promise) {
-        setDisconnectedBySelf(true);
-        bridge.callHandler("room.disconnect", new Object[]{}, new OnReturnValue<Object>() {
+        OnReturnValue<Object> completion = new OnReturnValue<Object>() {
             @Override
             public void onValue(Object o) {
-                if (promise == null) {
-                    return;
-                }
                 try {
                     SDKError error = SDKError.promiseError(String.valueOf(o));
+                    if (promise == null) return;
                     if (error != null) { promise.catchEx(error); return; }
                     promise.then(gson.fromJson(String.valueOf(o), GlobalState.class));
                 } catch (AssertionError a) {
                     throw a;
                 } catch (JsonSyntaxException e) {
                     Logger.error("An JsonSyntaxException occurred while parse json from disconnect", e);
-                    promise.catchEx(new SDKError(e.getMessage()));
+                    if (promise != null) promise.catchEx(new SDKError(e.getMessage()));
                 } catch (Throwable e) {
                     Logger.error("An exception occurred in disconnect promise then method", e);
-                    promise.catchEx(new SDKError(e.getMessage()));
+                    if (promise != null) promise.catchEx(new SDKError(e.getMessage()));
                 }
             }
-        });
+        };
+        if (bridge instanceof LifecycleHost.ScopedBridge) {
+            ((LifecycleHost.ScopedBridge) bridge).disconnectRoom(this, completion::onValue);
+        } else {
+            final Object attempt = new Object();
+            disconnectAttempt = attempt;
+            setDisconnectedBySelf(true);
+            bridge.callHandler("room.disconnect", new Object[]{}, (OnReturnValue<Object>) value -> {
+                SDKError error = SDKError.promiseError(String.valueOf(value));
+                if (disconnectAttempt == attempt && error != null && "LeaveRetryable".equals(error.getCode())) {
+                    setDisconnectedBySelf(false);
+                }
+                completion.onValue(value);
+            });
+        }
     }
     //region image
 
@@ -1689,6 +1702,20 @@ public class Room extends Displayer {
                 if (roomListener != null) {
                     roomListener.onActionFrameResult(event);
                 }
+            });
+        }
+
+        @Override
+        public void fireNoteDrainError(ApplianceStorageEvent.NoteDrainError event) {
+            post(() -> {
+                if (roomListener != null) roomListener.onNoteDrainError(event);
+            });
+        }
+
+        @Override
+        public void fireViewStorageDeleteError(ApplianceStorageEvent.ViewStorageDeleteError event) {
+            post(() -> {
+                if (roomListener != null) roomListener.onViewStorageDeleteError(event);
             });
         }
 
